@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Noto+Sans+Telugu:wght@500;700;800&family=Noto+Sans+Devanagari:wght@500;700;800&display=swap">
 <style>
 :root{--bg:#fdf2e0;--panel:#ffffff;--panel2:#fff7e8;--panel3:#fffaf0;--fg:#1d1d1f;--muted:#4a443b;--soft:#6b6358;--line:#1d1d1f;--edge:#1d1d1f;--pink:#ff5d8f;--cyan:#4cc9f0;--gold:#ffe14d;--green:#7ae582;--red:#ff5d73;--ink:#1d1d1f;--tg:#0a7a3b;--tr:#c81e45;--tgold:#8a5a00;--font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -340,7 +340,16 @@ h1{font-weight:900;letter-spacing:-.8px}.sub{color:var(--soft)}
 .proofimg{display:block;max-width:100%;margin:6px auto 12px;border:2px solid var(--ink);border-radius:10px}
 .btn.tiny{padding:6px 9px;font-size:12px;border-radius:9px}
 body.stand>*:not(#visitPage):not(#toast):not(#modalRoot){display:none!important}#visitPage{max-width:520px;margin:0 auto;padding:16px}
-.poster{text-align:center;border:6px solid var(--ink);border-radius:18px;padding:22px 18px;background:#fff;color:var(--ink)}.poster .pt{font-size:30px;font-weight:900;letter-spacing:1px}.poster .ps{font-size:20px;font-weight:800;margin:4px 0 8px}.poster svg{width:72%;max-width:340px;height:auto}.poster ol{text-align:left;font-size:17px;margin:10px auto;max-width:420px}.poster .pno{background:#c81e45;color:#fff;font-weight:900;font-size:19px;padding:12px;border-radius:10px;margin:12px 0}.poster .pte{font-size:15px;margin:8px 0}.poster .pfoot{font-size:13px;color:#555;margin-top:8px}@media print{.noprint{display:none!important}body{background:#fff}#visitPage{max-width:none;padding:0}}
+.poster2{--navy:#0f2a52;--gold:#f2b632;--red:#c81e45;background:#fff;color:var(--navy);border:5px solid var(--navy);border-radius:22px;overflow:hidden;text-align:center;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Telugu","Noto Sans Devanagari",sans-serif}
+.p2head{display:flex;align-items:center;gap:12px;justify-content:center;padding:14px 12px;background:var(--navy);color:#fff}.p2head img{width:48px;height:48px;border-radius:12px}.p2head div{text-align:left;line-height:1.1}.p2head b{display:block;font-size:24px;letter-spacing:1.5px}.p2head span{font-size:12px;letter-spacing:2px;color:var(--gold);font-weight:700;text-transform:uppercase}
+.p2hero{padding:16px 14px 6px}.p2tag{display:inline-block;background:var(--gold);color:var(--navy);font-weight:900;font-size:12px;letter-spacing:2px;padding:5px 12px;border-radius:99px}.p2hero h1{margin:10px 0 0;font-size:29px;line-height:1.15;font-weight:900}
+.p2qr{padding:8px 14px}.p2qrbox{display:inline-block;padding:12px;border:4px solid var(--navy);border-radius:20px;background:#fff;box-shadow:0 0 0 6px var(--gold)}.p2qrbox svg{display:block;width:min(64vw,300px);height:auto}
+.p2scan{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;font-weight:900;font-size:15px;letter-spacing:1px;color:var(--navy)}.p2scan svg{width:24px;height:24px}
+.p2steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 12px}.p2steps>div{position:relative;background:#eef3fb;border-radius:14px;padding:12px 6px 10px}.p2steps i{display:block;color:var(--navy)}.p2steps i svg{width:30px;height:30px}.p2steps b{position:absolute;top:-8px;left:-4px;width:24px;height:24px;line-height:24px;border-radius:50%;background:var(--gold);color:var(--navy);font-size:14px}.p2steps span{display:block;font-weight:800;font-size:13px;line-height:1.25;margin-top:4px}
+.p2no{display:flex;align-items:center;gap:12px;background:var(--red);color:#fff;margin:6px 12px;padding:12px 14px;border-radius:14px;text-align:left}.p2no i svg{width:40px;height:40px;flex:none}.p2no b{display:block;font-size:17px;letter-spacing:.5px;line-height:1.2}.p2no span{font-size:13px;opacity:.95}
+.p2lang{margin:8px 12px;padding:12px 14px;background:#fff8e1;border:2px solid var(--gold);border-radius:14px;display:grid;gap:4px}.p2lang p{margin:0;font-size:16px;line-height:1.65;font-weight:700;color:var(--navy);font-family:"Noto Sans Telugu","Noto Sans Devanagari","Nirmala UI","Mangal",system-ui,sans-serif}.p2lang p.en{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;font-weight:900}.p2lang [lang=hi]{font-family:"Noto Sans Devanagari","Nirmala UI","Mangal",system-ui,sans-serif}
+.p2foot{background:var(--navy);color:#fff;font-size:12px;font-weight:700;padding:10px;margin-top:10px;letter-spacing:.3px}
+@media print{.noprint{display:none!important}body{background:#fff}#visitPage{max-width:520px;padding:0}@page{size:A4;margin:.6cm}.poster2{border-width:4px;zoom:.88}}
 .notebox{margin:8px 0 0;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--gold);font-size:13px;color:var(--ink)}
 </style>
 </head>
@@ -2016,12 +2025,21 @@ function posterStart(){
   const url=location.origin+location.pathname.replace(/[^/]*$/,"")+"?visit=1";
   const sc=document.createElement("script"); sc.src="qr.js";
   sc.onload=()=>{ const q=qrcode(0,"M"); q.addData(url); q.make(); const svg=q.createSvgTag({cellSize:8,margin:2,scalable:true});
-    el.innerHTML=`<div class="poster"><div class="pt">VISITORS &amp; STRANGERS</div><div class="ps">Please register before you enter</div>${svg}
-    <ol><li>Scan this QR code with your phone camera</li><li>Fill in your name, mobile number and flat, and take a selfie</li><li>Wait for the watchman to confirm with the flat owner</li></ol>
-    <div class="pno">SALES • MARKETING • SURVEY<br>NOT ALLOWED unless permitted by the committee</div>
-    <div class="pte">సందర్శకులు (అపరిచితులు) లోపలికి వచ్చే ముందు ఈ QR స్కాన్ చేసి వివరాలు నమోదు చేయాలి. సేల్స్ / మార్కెటింగ్ / సర్వే వారికి కమిటీ అనుమతి లేకుండా ప్రవేశం లేదు.</div>
-    <div class="pfoot">Food &amp; parcel delivery staff need not scan.<br>Mahitha Elite Owners Association</div>
-    <button class="btn noprint" onclick="window.print()" style="margin-top:14px">🖨 Print this poster</button></div>`; };
+    const ic=(d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    el.innerHTML=`<div class="poster2">
+      <div class="p2head"><img src="icon-192.png" alt=""><div><b>MAHITHA ELITE</b><span>Owners Association</span></div></div>
+      <div class="p2hero"><span class="p2tag">SECURITY CHECK-IN</span><h1>Visitors &amp; guests:<br>register before you enter</h1></div>
+      <div class="p2qr"><div class="p2qrbox">${svg}</div><div class="p2scan">${ic('<path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M7 12h10"/>')}<span>SCAN WITH YOUR PHONE CAMERA</span></div></div>
+      <div class="p2steps">
+        <div><i>${ic('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>')}</i><b>1</b><span>Scan the QR</span></div>
+        <div><i>${ic('<circle cx="12" cy="9" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>')}</i><b>2</b><span>Fill details &amp; take a selfie</span></div>
+        <div><i>${ic('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>')}</i><b>3</b><span>Wait for the watchman's permission</span></div>
+      </div>
+      <div class="p2no"><i>${ic('<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>')}</i><div><b>NO SALES &amp; MARKETING</b><span>Sales and marketing visits are not allowed in our community</span></div></div>
+      <div class="p2lang"><p class="en">Strangers may enter only with the watchman's permission.</p><p lang="te">అపరిచితులు వాచ్‌మన్ అనుమతితో మాత్రమే లోపలికి ప్రవేశించాలి.</p><p lang="hi">अपरिचित व्यक्ति वॉचमैन की अनुमति के बाद ही अंदर आएँ।</p></div>
+      <div class="p2foot">Food &amp; parcel delivery staff need not scan &nbsp;•&nbsp; Your safety is our priority</div>
+    </div>
+    <button class="btn noprint" onclick="window.print()" style="margin:14px auto;display:block">🖨 Print / Save as PDF</button>`; };
   sc.onerror=()=>{ el.innerHTML='<div class="card">Could not load the QR file (qr.js). Upload qr.js to your website along with index.html.</div>'; };
   document.head.appendChild(sc);
 }
