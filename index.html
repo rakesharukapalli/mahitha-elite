@@ -713,15 +713,16 @@ function renderMore(){
     ["Community",[["notices","Notice board","Announcements from the committee",bc.notices],["help","Complaints & Help","Report a problem, see replies",bc.help],["utility","Tax & Electricity","Property tax and power bill numbers",0]]]
   ];
   if(session) grp.push(["Committee work",[["works","Tasks","Work items and who does them",0],["meet","Meetings","Minutes and decisions",0]]]);
-  if(isAdmin()) grp.push(["Admin tools",[["requests","Payment requests","Check and approve payments",bc.requests],["meter","Meter calculator","Enter water readings",0],["residents","Residents","Family details, birthdays, vehicles",0]]]);
+  if(isAdmin()) grp.push(["Admin tools",[["requests","Payment requests","Check and approve payments",bc.requests],["meter","Meter calculator","Enter water readings",0],["residents","Residents","Family details, birthdays, vehicles",0],["sheet","Open Google Sheet","Month tabs, balance sheet, tanker",0]]]);
   const app=[["guide","App guide","How to use this app",0]];
   if(deferredInstall&&!standalone) app.push(["install","Install app","Add to your home screen",0]);
   if(isAdmin()) app.push(["conn","Connection check","Test the link to the sheet",0]);
   grp.push(["App",app]);
-  el.innerHTML=`<div class="section-head"><h3>More</h3></div>`+grp.map(([h,tiles])=>`<div class="moregroup">${h}</div><div class="moregrid">${tiles.map(([k,t,sub,n])=>`<button type="button" class="tile" data-more="${k}"><span class="ti"><svg viewBox="0 0 24 24">${ICONS[k==="conn"?"check":k]}</svg></span><b>${t}</b><span class="sub">${sub}</span>${n?`<span class="cnt">${n}</span>`:""}</button>`).join("")}</div>`).join("");
+  el.innerHTML=`<div class="section-head"><h3>More</h3></div>`+grp.map(([h,tiles])=>`<div class="moregroup">${h}</div><div class="moregrid">${tiles.map(([k,t,sub,n])=>`<button type="button" class="tile" data-more="${k}"><span class="ti"><svg viewBox="0 0 24 24">${ICONS[k==="conn"?"check":k==="sheet"?"fund":k]}</svg></span><b>${t}</b><span class="sub">${sub}</span>${n?`<span class="cnt">${n}</span>`:""}</button>`).join("")}</div>`).join("");
 }
+document.addEventListener("click",e=>{ if(e.target.closest("[data-opensheet]")) return openSheet(); });
 document.addEventListener("click",e=>{ const t=e.target.closest("[data-more]"); if(!t) return; const k=t.dataset.more;
-  if(k==="guide") return showWelcome(); if(k==="install") return doInstall(); if(k==="conn") return connectionModal();
+  if(k==="sheet") return openSheet(); if(k==="guide") return showWelcome(); if(k==="install") return doInstall(); if(k==="conn") return connectionModal();
   if(k==="utility"&&!session) return loginModal(); go(k); });
 function go(v){ if(!VIEWS.includes(v)) v="dues"; if(["admin","requests","meter","records","residents"].includes(v)&&!isAdmin()) v="dues"; if(["fund","utility","works","meet"].includes(v)&&!session) v="dues"; view=v; renderNav(); if(v==="more") renderMore(); if(v==="notices"){ renderNotices(); markSeen(); renderNav(); updateBadge(); } if(v==="help"&&isAdmin()){ markSeenC(); renderNav(); updateBadge(); } if(v==="notices") nlRead(["notice"]); if(v==="help") nlRead(["complaint","reply"]); if(v==="requests") nlRead(["claim"]); if(v==="fund") loadFund(); if(v==="utility") loadUtility(); if(v==="meter") loadMeter(); if(v==="works"||v==="meet") loadWorks(); if(v==="records") loadRecords(); if(v==="residents") loadResidents(); try{ history.replaceState(null,"","#"+v); }catch(e){} window.scrollTo({top:0}); }
 $("nav").addEventListener("click",e=>{ const b=e.target.closest("[data-tab]"); if(b) go(b.dataset.tab); });
@@ -960,7 +961,8 @@ function memberModal(f){
       ...(x.changed?[{label:"Reset PIN",cls:"ghost",onClick:async close=>{ close(); if(!confirm("Reset registration for flat "+f+"?")) return; try{ await apiPost({action:"resetPin",flat:f}); await loadAdmin(); renderAll(); toast("Flat "+f+" can register again."); }catch(err){ toast(err.message,true); } }}]:[]),
       ...(!sup&&canEdit()?[{label:isV?"Remove admin access":"Make admin (view-only)",cls:"ghost",onClick:async close=>{ close(); await setViewer(f,!isV); }}]:[])]});
 }
-function adminSwitch(cur){ const b=(k,l)=>`<button type="button" data-go="${k}" class="${cur===k?"on":""}">${l}</button>`; return `<div class="seg" style="margin:0 0 12px">${b("admin","Collections")}${b("records","Expenses")}</div>`; }
+function openSheet(){ const u=adminData&&adminData.sheets&&adminData.sheets.main; if(!u) return toast("Sheet link not available yet. Deploy the new Code.gs (v22.23) as a New version, then reload.",true); window.open(u,"_blank","noopener"); }
+function adminSwitch(cur){ const b=(k,l)=>`<button type="button" data-go="${k}" class="${cur===k?"on":""}">${l}</button>`; return `<div class="seg" style="margin:0 0 12px">${b("admin","Collections")}${b("records","Expenses")}</div><div class="stack" style="margin:0 0 12px"><button type="button" class="btn small ghost" data-opensheet="1">📊 Open Google Sheet</button></div>`; }
 function renderAdmin(){
   const el = $("v-admin");
   if(!isAdmin()){ el.innerHTML=""; return; }
