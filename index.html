@@ -339,6 +339,8 @@ h1{font-weight:900;letter-spacing:-.8px}.sub{color:var(--soft)}
 .rec{padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin:0 6px 10px 0;color:var(--ink)}.rec .t{display:flex;justify-content:space-between;gap:8px;font-weight:900}.rec .m{font-size:12px;color:var(--soft);margin:2px 0 8px}
 .proofimg{display:block;max-width:100%;margin:6px auto 12px;border:2px solid var(--ink);border-radius:10px}
 .btn.tiny{padding:6px 9px;font-size:12px;border-radius:9px}
+body.stand>*:not(#visitPage):not(#toast):not(#modalRoot){display:none!important}#visitPage{max-width:520px;margin:0 auto;padding:16px}
+.poster{text-align:center;border:6px solid var(--ink);border-radius:18px;padding:22px 18px;background:#fff;color:var(--ink)}.poster .pt{font-size:30px;font-weight:900;letter-spacing:1px}.poster .ps{font-size:20px;font-weight:800;margin:4px 0 8px}.poster svg{width:72%;max-width:340px;height:auto}.poster ol{text-align:left;font-size:17px;margin:10px auto;max-width:420px}.poster .pno{background:#c81e45;color:#fff;font-weight:900;font-size:19px;padding:12px;border-radius:10px;margin:12px 0}.poster .pte{font-size:15px;margin:8px 0}.poster .pfoot{font-size:13px;color:#555;margin-top:8px}@media print{.noprint{display:none!important}body{background:#fff}#visitPage{max-width:none;padding:0}}
 .notebox{margin:8px 0 0;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--gold);font-size:13px;color:var(--ink)}
 </style>
 </head>
@@ -428,9 +430,12 @@ h1{font-weight:900;letter-spacing:-.8px}.sub{color:var(--soft)}
   <section id="v-meet" hidden></section>
   <section id="v-records" hidden></section>
   <section id="v-residents" hidden></section>
+  <section id="v-gate" hidden></section>
+  <section id="v-visitors" hidden></section>
 
   <div class="footer" id="footer"></div>
 </div>
+<div id="visitPage" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <div id="modalRoot"></div>
 
@@ -479,6 +484,7 @@ const store = { get(k){ try{return localStorage.getItem(k);}catch(e){return null
 let session = null; try{ session = JSON.parse(store.get("mhe_session")||"null"); }catch(e){}
 let data = null, adminData = null, view = "dues", selected = null, token = session ? session.token : "", busy = false;
 const isMember = () => !!session && session.role==="member";
+const isWatch = () => !!session && session.role==="watch";           /* the watchman: sees only the Gate screen */
 const isFullAdmin = () => !!session && session.role==="admin";
 const isViewerMember = () => isMember() && !!session.viewer;      /* flat owner with view-only admin rights */
 const isAdmin = () => isFullAdmin() || isViewerMember();          /* sees the admin pages */
@@ -684,20 +690,24 @@ const ICONS = {
   help:'<path d="M4 5h16v11H9l-5 4V5z"/>',
   fund:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   requests:'<path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/>',
+  gate:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  visitors:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3 3 0 010 6M19 14c2 .8 3 2.6 3 6"/>',
+  poster:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM14 14h2v2h-2z"/>',
   admin:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 118 0v3"/>'
 };
-const MORE_VIEWS = ["notices","help","requests","utility","meter","works","meet","residents"];
-const VIEW_TITLE = {notices:"Notice board",help:"Complaints & Help",requests:"Payment requests",utility:"Tax & Electricity",meter:"Meter calculator",works:"Tasks",meet:"Meetings",records:"Records & proofs",residents:"Residents"};
+const MORE_VIEWS = ["notices","help","requests","utility","meter","works","meet","residents","visitors"];
+const VIEW_TITLE = {notices:"Notice board",help:"Complaints & Help",requests:"Payment requests",utility:"Tax & Electricity",meter:"Meter calculator",works:"Tasks",meet:"Meetings",records:"Records & proofs",residents:"Residents",visitors:"Visitors"};
 ICONS.more='<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 ICONS.utility='<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>';
 ICONS.meter='<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2M16 16h0"/>';
 ICONS.guide='<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1-1.5 2M12 17h0"/>';
 ICONS.install='<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>';
 ICONS.check='<path d="M5 13l4 4L19 7"/>';
-const VIEWS = ["dues","status","notices","help","fund","requests","admin","more","utility","meter","works","meet","records","residents"];
+const VIEWS = ["dues","status","notices","help","fund","requests","admin","more","utility","meter","works","meet","records","residents","gate","visitors"];
 ICONS.works='<path d="M9 11l3 3 8-8M4 12v7h14"/>'; ICONS.meet='<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 1.8 6 5.5"/>'; ICONS.records='<path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z"/>';
 function badgeCounts(){ return { notices:unseenNotices().length, help:unseenComplaints().length, requests:(isAdmin()&&adminData)?adminData.claims.length:0 }; }
 function renderNav(){
+  if(isWatch()){ $("nav").innerHTML=`<button data-tab="gate" class="on"><svg viewBox="0 0 24 24">${ICONS.gate}</svg><span>Gate</span></button>`; VIEWS.forEach(k=>$("v-"+k).hidden = view!==k); $("backbar").hidden=true; return; }
   const main = [["dues","Dues"],["status","Status"]].concat(session?[["fund","Committee"]]:[]).concat(isAdmin()?[["admin","Admin"]]:[]).concat([["more","More"]]);
   const bc = badgeCounts(), moreCnt = bc.notices+bc.help+bc.requests;
   const cnt = k => k==="more" ? moreCnt : k==="admin" ? 0 : 0;
@@ -713,7 +723,7 @@ function renderMore(){
     ["Community",[["notices","Notice board","Announcements from the committee",bc.notices],["help","Complaints & Help","Report a problem, see replies",bc.help],["utility","Tax & Electricity","Property tax and power bill numbers",0]]]
   ];
   if(session) grp.push(["Committee work",[["works","Tasks","Work items and who does them",0],["meet","Meetings","Minutes and decisions",0]]]);
-  if(isAdmin()) grp.push(["Admin tools",[["requests","Payment requests","Check and approve payments",bc.requests],["meter","Meter calculator","Enter water readings",0],["residents","Residents","Family details, birthdays, vehicles",0],["sheet","Open Google Sheet","Month tabs, balance sheet, tanker",0]]]);
+  if(isAdmin()) grp.push(["Admin tools",[["requests","Payment requests","Check and approve payments",bc.requests],["meter","Meter calculator","Enter water readings",0],["residents","Residents","Family details, birthdays, vehicles",0],["visitors","Visitors","Strangers at the gate, with photos",0],["poster","Visitor QR poster","Print for the lift lobby",0],["sheet","Open Google Sheet","Month tabs, balance sheet, tanker",0]]]);
   const app=[["guide","App guide","How to use this app",0]];
   if(deferredInstall&&!standalone) app.push(["install","Install app","Add to your home screen",0]);
   if(isAdmin()) app.push(["conn","Connection check","Test the link to the sheet",0]);
@@ -722,9 +732,9 @@ function renderMore(){
 }
 document.addEventListener("click",e=>{ if(e.target.closest("[data-opensheet]")) return openSheet(); });
 document.addEventListener("click",e=>{ const t=e.target.closest("[data-more]"); if(!t) return; const k=t.dataset.more;
-  if(k==="sheet") return openSheet(); if(k==="guide") return showWelcome(); if(k==="install") return doInstall(); if(k==="conn") return connectionModal();
+  if(k==="sheet") return openSheet(); if(k==="poster") return window.open(location.pathname+"?poster=1","_blank"); if(k==="guide") return showWelcome(); if(k==="install") return doInstall(); if(k==="conn") return connectionModal();
   if(k==="utility"&&!session) return loginModal(); go(k); });
-function go(v){ if(!VIEWS.includes(v)) v="dues"; if(["admin","requests","meter","records","residents"].includes(v)&&!isAdmin()) v="dues"; if(["fund","utility","works","meet"].includes(v)&&!session) v="dues"; view=v; renderNav(); if(v==="more") renderMore(); if(v==="notices"){ renderNotices(); markSeen(); renderNav(); updateBadge(); } if(v==="help"&&isAdmin()){ markSeenC(); renderNav(); updateBadge(); } if(v==="notices") nlRead(["notice"]); if(v==="help") nlRead(["complaint","reply"]); if(v==="requests") nlRead(["claim"]); if(v==="fund") loadFund(); if(v==="utility") loadUtility(); if(v==="meter") loadMeter(); if(v==="works"||v==="meet") loadWorks(); if(v==="records") loadRecords(); if(v==="residents") loadResidents(); try{ history.replaceState(null,"","#"+v); }catch(e){} window.scrollTo({top:0}); }
+function go(v){ if(!VIEWS.includes(v)) v="dues"; if(isWatch()) v="gate"; if(v==="gate"&&!isWatch()) v="dues"; if(v==="visitors"&&!isAdmin()) v="dues"; clearInterval(gateTimer); if(v==="gate"||v==="visitors"){ loadGate(); gateTimer=setInterval(()=>{ if(!document.hidden) loadGate(); },10000); } if(["admin","requests","meter","records","residents"].includes(v)&&!isAdmin()) v="dues"; if(["fund","utility","works","meet"].includes(v)&&isWatch()) v="gate"; if(["fund","utility","works","meet"].includes(v)&&!session) v="dues"; view=v; renderNav(); if(v==="more") renderMore(); if(v==="notices"){ renderNotices(); markSeen(); renderNav(); updateBadge(); } if(v==="help"&&isAdmin()){ markSeenC(); renderNav(); updateBadge(); } if(v==="notices") nlRead(["notice"]); if(v==="help") nlRead(["complaint","reply"]); if(v==="requests") nlRead(["claim"]); if(v==="fund") loadFund(); if(v==="utility") loadUtility(); if(v==="meter") loadMeter(); if(v==="works"||v==="meet") loadWorks(); if(v==="records") loadRecords(); if(v==="residents") loadResidents(); try{ history.replaceState(null,"","#"+v); }catch(e){} window.scrollTo({top:0}); }
 $("nav").addEventListener("click",e=>{ const b=e.target.closest("[data-tab]"); if(b) go(b.dataset.tab); });
 
 /* ---------- toast & modal ---------- */
@@ -1710,7 +1720,7 @@ function pinModal(forced,oldPin){
 function loginModal(after){
   let mode = "member", reg = false;
   openModal({title:"Sign in",sub:"Members: enter your flat number and PIN. First time? Tap Create your PIN.",
-    body:`<div class="seg"><button type="button" data-m="member" class="on">Member</button><button type="button" data-m="admin">Admin</button></div>
+    body:`<div class="seg"><button type="button" data-m="member" class="on">Member</button><button type="button" data-m="admin">Admin</button><button type="button" data-m="gate">Gate</button></div>
     <div id="pm"><div class="field"><label for="lFlat">Flat number</label><input id="lFlat" inputmode="numeric" maxlength="6" placeholder="e.g. 106" value="${store.get("mhe_flat")||""}"></div><div class="field"><label for="lPin">PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN"></div><div class="field" id="lPin2w" hidden><label for="lPin2">Type the PIN again</label><input id="lPin2" type="password" inputmode="numeric" maxlength="6"></div><button type="button" class="btn small ghost" id="regToggle" style="width:100%">New here? Create your PIN</button></div>
     <div id="pa" hidden><div class="field"><label for="lUser">Username</label><input id="lUser" autocapitalize="none" autocomplete="username"></div><div class="field"><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password"></div></div>`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Sign in",onClick:async close=>{
@@ -1723,14 +1733,14 @@ function loginModal(after){
         if(after==="claim" && !j.mustChange) claimModal();
       } else {
         const j = await apiPost({action:"login",user:$("lUser").value.trim(),pass:$("lPass").value});
-        setSession({role:"admin",token:j.token,flats:[],name:j.name||"Admin",canEdit:j.canEdit!==false}); if(store.get("mhe_seenc")===null) markSeenC(); close(); await loadAdmin(); nlSync(); renderAll(); go("admin"); toast("Signed in as admin.");
+        const wm=j.role==="watch"; setSession({role:wm?"watch":"admin",token:j.token,flats:[],name:j.name||(wm?"Gate":"Admin"),canEdit:j.canEdit!==false}); if(store.get("mhe_seenc")===null) markSeenC(); close(); await loadAdmin(); nlSync(); renderAll(); go(wm?"gate":"admin"); toast(wm?"Signed in as gate security.":"Signed in as admin.");
       }
     }}]});
   const primary=()=>$("mActs").lastElementChild;
   $("regToggle").onclick=()=>{ reg=!reg; $("lPin2w").hidden=!reg; $("lPin").placeholder=reg?"Choose a PIN (4 to 6 digits)":"PIN"; $("lPin").autocomplete=reg?"new-password":"current-password"; $("regToggle").textContent=reg?"Already registered? Sign in":"New here? Create your PIN"; primary().textContent=reg?"Register":"Sign in"; $("mErr").textContent=""; };
-  document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{ mode=b.dataset.m; primary().textContent=mode==="member"&&reg?"Register":"Sign in"; document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x===b)); $("pm").hidden=mode!=="member"; $("pa").hidden=mode!=="admin"; $("mErr").textContent=""; (mode==="member"?$("lFlat"):$("lUser")).focus(); });
+  document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{ mode=b.dataset.m; primary().textContent=mode==="member"&&reg?"Register":"Sign in"; document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x===b)); $("pm").hidden=mode!=="member"; $("pa").hidden=!(mode==="admin"||mode==="gate"); $("lUser").placeholder=mode==="gate"?"gate":""; $("mErr").textContent=""; (mode==="member"?$("lFlat"):$("lUser")).focus(); });
 }
-$("adminBtn").onclick = () => { if(session){ setSession(null); adminData=null; lastClaimCount=null; if(["admin","requests","meter","utility","fund","works","meet","records","residents"].includes(view)) view="dues"; renderAll(); updateBadge(); toast("Signed out."); } else loginModal(); };
+$("adminBtn").onclick = () => { if(session){ setSession(null); adminData=null; lastClaimCount=null; if(["admin","requests","meter","utility","fund","works","meet","records","residents","gate","visitors"].includes(view)) view="dues"; renderAll(); updateBadge(); toast("Signed out."); } else loginModal(); };
 $("cLoginBtn").onclick = () => loginModal();
 function rejectModal(id){
   const k=adminData.claims.find(x=>x.id===id); if(!k) return;
@@ -1858,7 +1868,7 @@ document.addEventListener("click",e=>{ const d=e.target.closest("[data-dismiss]"
 
 /* ---------- phone push notifications (OneSignal) ---------- */
 let OS=null, pushStarted=false;
-function pushWho(){ return !session?null: session.role==="admin"?"admin":"flat-"+session.flats[0]; }
+function pushWho(){ return !session?null: session.role==="admin"?"admin": session.role==="watch"?"watch":"flat-"+session.flats[0]; }
 async function pushIdentity(){ if(!OS) return; try{ const w=pushWho(); if(w) await OS.login(w); else await OS.logout(); }catch(e){} }
 function pushState(){
   if(!OS) return; let on=false; try{ on = OS.Notifications.permission && OS.User.PushSubscription.optedIn; }catch(e){}
@@ -1879,7 +1889,7 @@ function initPush(){
       await O.init({appId:data.config.pushAppId, serviceWorkerPath:"push/onesignal/OneSignalSDKWorker.js", serviceWorkerParam:{scope:"/push/onesignal/"}});
       OS=O; await pushIdentity(); pushState();
       O.User.PushSubscription.addEventListener("change",pushState);
-      try{ O.Notifications.addEventListener("foregroundWillDisplay",()=>{ setTimeout(()=>{ lastRefresh=0; refresh(true); },800); }); O.Notifications.addEventListener("click",()=>{ lastRefresh=0; refresh(true); }); }catch(e){}
+      try{ O.Notifications.addEventListener("foregroundWillDisplay",()=>{ setTimeout(()=>{ lastRefresh=0; refresh(true); if(view==="gate"||view==="visitors") loadGate(); },800); }); O.Notifications.addEventListener("click",()=>{ lastRefresh=0; refresh(true); }); }catch(e){}
     }catch(e){}
   });
   const sc=document.createElement("script"); sc.src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"; sc.defer=true; document.head.appendChild(sc);
@@ -1936,7 +1946,164 @@ _syncLang(); window.onLangChange=()=>{ _syncLang(); try{ renderAll(); }catch(e){
 installUI();
 
 /* ---------- start ---------- */
+/* ---------- visitors: QR form for strangers, gate screen for the watchman, log for the committee ---------- */
+const VISIT_PURPOSES=["Sales / Marketing / Survey","Government / Official","Service / Repair","Guest / Relative","Delivery / Courier","Other"];
+const isSales=p=>String(p).indexOf("Sales")===0;
+let visitData=null, visitErr="", visitImgs={}, gateTimer=null, visitDays=1, visitFlagOnly=false;
+const hm=iso=>{ const d=new Date(iso); return isNaN(d)?"":d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}); };
+const dm=iso=>{ const d=new Date(iso); return isNaN(d)?"":d.toLocaleDateString([],{day:"2-digit",month:"short"}); };
+function visitFormHTML(staff){
+  return `<div class="field"><label for="vName">Full name</label><input id="vName" maxlength="60" autocomplete="name"></div>
+  <div class="two"><div class="field"><label for="vPhone">Mobile number</label><input id="vPhone" type="tel" inputmode="numeric" maxlength="14" autocomplete="tel"></div>
+  <div class="field"><label for="vFlat">Flat to visit</label><input id="vFlat" inputmode="numeric" maxlength="3" placeholder="e.g. 302"></div></div>
+  <div class="field"><label for="vPurpose">Purpose of visit</label><select id="vPurpose"><option value="">Choose…</option>${VISIT_PURPOSES.map(p=>`<option>${p}</option>`).join("")}</select></div>
+  <div id="vSalesNote" class="notebox" style="background:#ffd9df" hidden><b>Sales, marketing and survey visits are not allowed</b> unless the committee permits. Your request will go to the committee.</div>
+  <div class="two"><div class="field"><label for="vCompany">Company / office (if any)</label><input id="vCompany" maxlength="60"></div>
+  <div class="field"><label for="vVeh">Vehicle number (optional)</label><input id="vVeh" maxlength="15" style="text-transform:uppercase"></div></div>
+  <div class="field"><label>${staff?"Photo of the visitor":"Your photo (selfie)"}</label><div class="thumbs" id="vPhT"></div><button type="button" class="btn small" id="vPhB">📷 ${staff?"Take photo":"Take selfie"}</button><input type="file" id="vPhF" accept="image/*" ${staff?"":'capture="user"'} hidden></div>
+  <input type="text" id="vWeb" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0" aria-hidden="true">`;
+}
+function visitFormBind(){
+  let ph="";
+  $("vPurpose").onchange=()=>{ $("vSalesNote").hidden=!isSales($("vPurpose").value); };
+  $("vPhB").onclick=()=>$("vPhF").click();
+  $("vPhF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ ph=await shrinkImage(f,800,.7); $("vPhT").innerHTML=`<div class="th"><img alt="photo" src="data:image/jpeg;base64,${ph}"></div>`; $("vPhB").textContent="📷 Retake"; }catch(err){ toast(err.message,true); } e.target.value=""; };
+  return ()=>({name:$("vName").value.trim(),phone:$("vPhone").value,flat:$("vFlat").value.trim(),purpose:$("vPurpose").value,company:$("vCompany").value.trim(),vehicle:$("vVeh").value.trim(),website:$("vWeb").value,photo:ph});
+}
+/* the page a stranger sees after scanning the QR */
+function visitStart(){
+  document.body.classList.add("stand");
+  const el=$("visitPage"); el.hidden=false;
+  let cfg={}; try{ cfg=(JSON.parse(store.get("mhe_data")||"null")||{}).config||{}; }catch(e){}
+  const assoc=cfg.association||"Mahitha Elite Owners Association";
+  const form=()=>{
+    el.innerHTML=`<div class="card"><h2 style="margin:0 0 4px">Visitor registration</h2><p class="dueline" style="margin:0 0 10px">${esc(assoc)}</p>
+    <p style="margin:0 0 10px">Please fill in your details. The watchman will confirm with the flat owner before you go ahead.</p>
+    <div id="vForm">${visitFormHTML(false)}</div>
+    <p class="dueline" style="font-size:12px;margin:8px 0">By submitting you agree that your name, number and photo are kept for security for 90 days.</p>
+    <div class="err" id="vErr" style="color:#c81e45"></div>
+    <button class="btn green" id="vSend" style="width:100%">Send to security</button></div>`;
+    const get=visitFormBind();
+    $("vSend").onclick=async()=>{
+      const v=get(); $("vErr").textContent="";
+      if(v.name.length<2) return $("vErr").textContent="Please write your name.";
+      if(v.phone.replace(/\D/g,"").length<10) return $("vErr").textContent="Please enter a 10-digit mobile number.";
+      if(!/^\d{3}$/.test(v.flat)) return $("vErr").textContent="Please enter the 3-digit flat number.";
+      if(!v.purpose) return $("vErr").textContent="Please choose the purpose of your visit.";
+      if(!v.photo) return $("vErr").textContent="Please take a selfie.";
+      $("vSend").disabled=true; $("vSend").textContent="Sending…";
+      try{ const j=await apiPost(Object.assign({action:"visitSubmit",token:""},v)); status(j.id,j.secret,v.flat); }
+      catch(err){ $("vErr").textContent=err.message; $("vSend").disabled=false; $("vSend").textContent="Send to security"; }
+    };
+  };
+  const status=(id,secret,flat)=>{
+    const draw=(cls,big,small)=>{ el.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:44px">${big}</div><h2 style="margin:6px 0">${cls}</h2><p>${small}</p>${cls==="Waiting for security"?"":'<button class="btn small ghost" id="vAgain">Register another visit</button>'}</div>`; const a=$("vAgain"); if(a) a.onclick=form; };
+    draw("Waiting for security","⏳","Your details were sent to the watchman. Please wait here while he confirms with the flat owner.");
+    let n=0; const t=setInterval(async()=>{
+      if(++n>450) return clearInterval(t);
+      try{ const j=await apiPost({action:"visitStatus",id,secret,token:""});
+        if(j.status==="Approved"){ clearInterval(t); draw("Approved","✅","You may go to Flat "+esc(flat)+". Please carry on and follow the community rules."); }
+        else if(j.status==="Denied"){ clearInterval(t); draw("Not approved","⛔","Entry was not approved. Please speak to the watchman at the gate."); }
+      }catch(e){}
+    },4000);
+  };
+  form();
+}
+/* printable poster with the QR code (open from More > Admin tools) */
+function posterStart(){
+  document.body.classList.add("stand"); const el=$("visitPage"); el.hidden=false;
+  const url=location.origin+location.pathname.replace(/[^/]*$/,"")+"?visit=1";
+  const sc=document.createElement("script"); sc.src="qr.js";
+  sc.onload=()=>{ const q=qrcode(0,"M"); q.addData(url); q.make(); const svg=q.createSvgTag({cellSize:8,margin:2,scalable:true});
+    el.innerHTML=`<div class="poster"><div class="pt">VISITORS &amp; STRANGERS</div><div class="ps">Please register before you enter</div>${svg}
+    <ol><li>Scan this QR code with your phone camera</li><li>Fill in your name, mobile number and flat, and take a selfie</li><li>Wait for the watchman to confirm with the flat owner</li></ol>
+    <div class="pno">SALES • MARKETING • SURVEY<br>NOT ALLOWED unless permitted by the committee</div>
+    <div class="pte">సందర్శకులు (అపరిచితులు) లోపలికి వచ్చే ముందు ఈ QR స్కాన్ చేసి వివరాలు నమోదు చేయాలి. సేల్స్ / మార్కెటింగ్ / సర్వే వారికి కమిటీ అనుమతి లేకుండా ప్రవేశం లేదు.</div>
+    <div class="pfoot">Food &amp; parcel delivery staff need not scan.<br>Mahitha Elite Owners Association</div>
+    <button class="btn noprint" onclick="window.print()" style="margin-top:14px">🖨 Print this poster</button></div>`; };
+  sc.onerror=()=>{ el.innerHTML='<div class="card">Could not load the QR file (qr.js). Upload qr.js to your website along with index.html.</div>'; };
+  document.head.appendChild(sc);
+}
+function visitCard(v,o){
+  o=o||{}; const st=v.status, cls=st==="Approved"?"green":st==="Denied"?"danger":"";
+  const pill=`<span class="pill" style="${st==="Pending"?"background:var(--gold)":st==="Approved"?"background:#b7f0c8":"background:#ffc2cc"}">${st==="Approved"&&v.outAt?"Left":esc(st)}</span>`;
+  const img=visitImgs[v.id]?`<img class="proofimg" style="width:72px;height:72px;object-fit:cover;border-radius:10px" alt="photo" src="data:image/jpeg;base64,${visitImgs[v.id]}">`:(v.photo?`<button type="button" class="btn small ghost" data-vshow="${esc(v.id)}">📷</button>`:'<span class="dueline" style="font-size:11px">no photo</span>');
+  const dec=st!=="Pending"?`<div class="m">${st==="Approved"?"Allowed":"Refused"} by ${esc(v.decidedBy||"")}${v.approvedBy?" · "+esc(v.approvedBy)+" said OK":""}${v.note?" · "+esc(v.note):""} · ${hm(v.decidedAt)}</div>`:"";
+  const act=[];
+  if(st==="Pending"&&o.decide) act.push(`<button type="button" class="btn small green" data-vdec="Approved|${esc(v.id)}">Approve</button><button type="button" class="btn small ghost danger" data-vdec="Denied|${esc(v.id)}">Deny</button>`);
+  if(st==="Approved"&&!v.outAt&&o.decide) act.push(`<button type="button" class="btn small" data-vout="${esc(v.id)}">Mark as left</button>`);
+  return `<div class="rec" style="${v.sales?"border-color:#c81e45":""}"><div style="display:flex;gap:10px"><div data-vph="${esc(v.id)}" style="flex:none">${img}</div><div style="flex:1;min-width:0">
+    <div class="t"><span>${esc(v.name)}</span>${pill}</div>
+    <div class="m">📞 <a href="tel:${esc(v.phone)}">${esc(v.phone)}</a> · <b${v.sales?' style="color:#c81e45"':""}>${esc(v.purpose)}</b>${v.company?" · "+esc(v.company):""}${v.vehicle?" · 🚗 "+esc(v.vehicle):""}</div>
+    <div class="m">→ <b>Flat ${esc(v.flat)}</b>${v.owner?" · "+esc(v.owner):""} · ${o.date?dm(v.created)+" ":""}${hm(v.created)}${v.source==="Watchman"?" · added by watchman":""}</div>${dec}</div></div>${act.length?`<div class="acts" style="margin-top:8px">${act.join("")}</div>`:""}</div>`;
+}
+async function loadVisitImgs(list){
+  for(const v of list){ if(!v.photo||visitImgs[v.id]) continue;
+    try{ const j=await apiPost({action:"visitPhoto",id:v.id}); visitImgs[v.id]=j.data; const box=document.querySelector(`[data-vph="${v.id}"]`); if(box) box.innerHTML=`<img class="proofimg" style="width:72px;height:72px;object-fit:cover;border-radius:10px" alt="photo" src="data:image/jpeg;base64,${j.data}">`; }catch(e){ visitImgs[v.id]=""; }
+  }
+}
+async function loadGate(){
+  if(!(isWatch()||isAdmin())) return;
+  try{ visitData=await apiPost({action:"visitList",days:visitDays}); visitErr=""; }catch(e){ visitErr=e.message; }
+  renderGate(); renderVisitors();
+}
+function renderGate(){
+  const el=$("v-gate"); if(!el||!isWatch()){ if(el) el.innerHTML=""; return; }
+  if(visitErr&&!visitData){ el.innerHTML=`<div class="card adminblock"><p class="dueline" style="color:#c81e45">${esc(visitErr)}</p><button class="btn small" id="gRetry">Try again</button></div>`; $("gRetry").onclick=loadGate; return; }
+  if(!visitData){ el.innerHTML='<div class="empty">Loading…</div>'; return; }
+  const all=visitData.visitors, pend=all.filter(v=>v.status==="Pending"), inside=all.filter(v=>v.status==="Approved"&&!v.outAt), done=all.filter(v=>v.status!=="Pending"&&!(v.status==="Approved"&&!v.outAt));
+  el.innerHTML=`<div class="section-head"><h3>Gate · visitors</h3><button class="btn small" id="gAdd">+ Add visitor</button></div>
+   <p class="dueline" style="margin:0 0 10px">When someone scans the poster, they appear under <b>Waiting</b>. Call the flat owner, then tap Approve or Deny. Even if the committee OKs by phone, record the visitor here.</p>
+   <h4 style="margin:12px 0 6px">Waiting (${pend.length})</h4>${pend.map(v=>visitCard(v,{decide:true})).join("")||'<div class="empty">Nobody is waiting.</div>'}
+   <h4 style="margin:12px 0 6px">Inside now (${inside.length})</h4>${inside.map(v=>visitCard(v,{decide:true})).join("")||'<div class="empty">No approved visitors inside.</div>'}
+   <details class="fsec"><summary><b>Today's other entries (${done.length})</b></summary>${done.map(v=>visitCard(v,{})).join("")||'<div class="empty">None yet.</div>'}</details>`;
+  $("gAdd").onclick=addVisitorModal; loadVisitImgs(pend.concat(inside));
+}
+function renderVisitors(){
+  const el=$("v-visitors"); if(!el||!isAdmin()) return;
+  if(!visitData){ el.innerHTML='<div class="empty">Loading…</div>'; return; }
+  const list=visitData.visitors.filter(v=>!visitFlagOnly||v.sales||v.status==="Denied");
+  const b=(d,l)=>`<button type="button" data-vdays="${d}" class="${visitDays===d?"on":""}">${l}</button>`;
+  el.innerHTML=`<div class="seg" style="margin:0 0 10px">${b(1,"Today")}${b(7,"7 days")}${b(30,"30 days")}${b(90,"90 days")}</div>
+   <div style="margin:0 0 10px"><label style="font-size:14px"><input type="checkbox" id="vFlag" ${visitFlagOnly?"checked":""}> Only sales / refused entries</label></div>
+   <p class="dueline" style="margin:0 0 8px">${list.length} entries. Photos are deleted automatically after ${visitData.keepDays} days; the names stay in the sheet (Visitors tab).</p>
+   ${list.map(v=>visitCard(v,{date:true,decide:canEdit()})).join("")||'<div class="empty">No visitors in this period.</div>'}`;
+  $("vFlag").onchange=e=>{ visitFlagOnly=e.target.checked; renderVisitors(); };
+  el.querySelectorAll("[data-vdays]").forEach(x=>x.onclick=()=>{ visitDays=Number(x.dataset.vdays); visitData=null; renderVisitors(); loadGate(); });
+}
+function visitDecideModal(id,dec){
+  const v=visitData.visitors.find(x=>x.id===id); if(!v) return;
+  if(dec==="Approved"){
+    const sales=isSales(v.purpose);
+    openModal({title:"Allow "+v.name+"?",sub:"Flat "+esc(v.flat)+" · "+esc(v.purpose),
+      body:`<div class="field"><label for="dBy">Who said it is OK?</label><select id="dBy">${sales?"":'<option value="Owner">Flat owner (on phone)</option><option value="Tenant">Tenant (on phone)</option>'}<option value="Committee">Committee member (on phone)</option>${sales?"":'<option value="Watchman">I know this person</option>'}</select></div>
+      <div class="field"><label for="dNote">Note ${sales?"(committee member's name is required)":"(committee member's name if committee)"}</label><input id="dNote" maxlength="200"></div>${sales?'<div class="notebox" style="background:#ffd9df">Sales / marketing visitors can enter only if a committee member allows it.</div>':""}`,
+      actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Approve",cls:"green",onClick:async close=>{ await apiPost({action:"visitDecide",id,decision:"Approved",approvedBy:$("dBy").value,note:$("dNote").value}); close(); toast("Visitor approved. The owner and admin are notified."); await loadGate(); }}]});
+  } else {
+    openModal({title:"Refuse "+v.name+"?",sub:"Flat "+esc(v.flat)+" · "+esc(v.purpose),
+      body:`<div class="field"><label for="dWhy">Reason</label><select id="dWhy"><option>Owner refused</option><option>Owner not reachable</option><option>Sales / marketing not allowed</option><option>Looks suspicious</option><option>Other</option></select></div><div class="field"><label for="dNote">Note (optional)</label><input id="dNote" maxlength="150"></div>`,
+      actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Refuse entry",cls:"danger",onClick:async close=>{ await apiPost({action:"visitDecide",id,decision:"Denied",note:($("dWhy").value+($("dNote").value?" · "+$("dNote").value:"")).slice(0,200)}); close(); toast("Marked as refused. The owner and admin are notified."); await loadGate(); }}]});
+  }
+}
+function addVisitorModal(){
+  let get=()=>({});
+  openModal({title:"Add a visitor",sub:"For someone who cannot scan the QR (for example an official). Then Approve or Deny them.",body:visitFormHTML(true),
+    actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save",onClick:async close=>{
+      const v=get(); if(v.name.length<2) throw new Error("Write the name"); if(v.phone.replace(/\D/g,"").length<10) throw new Error("Enter a 10-digit mobile number"); if(!/^\d{3}$/.test(v.flat)) throw new Error("Enter the 3-digit flat number"); if(!v.purpose) throw new Error("Choose the purpose"); if(!v.photo) throw new Error("Take a photo");
+      await apiPost(Object.assign({action:"visitSubmit"},v)); close(); toast("Saved. Now tap Approve or Deny."); await loadGate();
+    }}]});
+  get=visitFormBind();
+}
+document.addEventListener("click",async e=>{
+  const d=e.target.closest("[data-vdec]"); if(d){ const [dec,id]=d.dataset.vdec.split("|"); return visitDecideModal(id,dec); }
+  const o=e.target.closest("[data-vout]"); if(o){ try{ await apiPost({action:"visitOut",id:o.dataset.vout}); toast("Marked as left."); await loadGate(); }catch(err){ toast(err.message,true); } return; }
+  const s=e.target.closest("[data-vshow]"); if(s){ const v=visitData&&visitData.visitors.find(x=>x.id===s.dataset.vshow); if(v){ s.textContent="…"; await loadVisitImgs([v]); if(!visitImgs[v.id]) s.textContent="no photo"; } }
+});
+
 (function start(){
+  if(/[?&]visit=1/.test(location.search)) return visitStart();
+  if(/[?&]poster=1/.test(location.search)) return posterStart();
+  if(isWatch()) setTimeout(()=>go("gate"),0);
   const h = location.hash.replace("#",""); if(["dues","status","notices","help","more"].includes(h)) view=h; if(h==="fund"&&session) setTimeout(()=>go("fund"),0);
   if(!CONNECTED){ $("setupBanner").hidden=false; renderAll(); return; }
   try{ const c=store.get("mhe_data"); if(c) data=JSON.parse(c); }catch(e){}
