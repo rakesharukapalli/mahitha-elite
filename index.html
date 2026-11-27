@@ -1997,12 +1997,13 @@ function visitStart(){
     };
   };
   const status=(id,secret,flat)=>{
-    const draw=(cls,big,small)=>{ el.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:44px">${big}</div><h2 style="margin:6px 0">${cls}</h2><p>${small}</p>${cls==="Waiting for security"?"":'<button class="btn small ghost" id="vAgain">Register another visit</button>'}</div>`; const a=$("vAgain"); if(a) a.onclick=form; };
+    const draw=(cls,big,small)=>{ el.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:44px">${big}</div><h2 style="margin:6px 0">${cls}</h2><p>${small}</p>${/^Waiting/.test(cls)?"":'<button class="btn small ghost" id="vAgain">Register another visit</button>'}</div>`; const a=$("vAgain"); if(a) a.onclick=form; };
     draw("Waiting for security","⏳","Your details were sent to the watchman. Please wait here while he confirms with the flat owner.");
     let n=0; const t=setInterval(async()=>{
       if(++n>450) return clearInterval(t);
       try{ const j=await apiPost({action:"visitStatus",id,secret,token:""});
         if(j.status==="Approved"){ clearInterval(t); draw("Approved","✅","You may go to Flat "+esc(flat)+". Please carry on and follow the community rules."); }
+        else if(j.status==="Escalated"){ draw("Waiting for committee","⏳","The watchman has referred your request to the committee. Please wait here, someone will confirm shortly."); }
         else if(j.status==="Denied"){ clearInterval(t); draw("Not approved","⛔","Entry was not approved. Please speak to the watchman at the gate."); }
       }catch(e){}
     },4000);
@@ -2026,11 +2027,13 @@ function posterStart(){
 }
 function visitCard(v,o){
   o=o||{}; const st=v.status, cls=st==="Approved"?"green":st==="Denied"?"danger":"";
-  const pill=`<span class="pill" style="${st==="Pending"?"background:var(--gold)":st==="Approved"?"background:#b7f0c8":"background:#ffc2cc"}">${st==="Approved"&&v.outAt?"Left":esc(st)}</span>`;
+  const pill=`<span class="pill" style="${st==="Pending"?"background:var(--gold)":st==="Escalated"?"background:#ffb866":st==="Approved"?"background:#b7f0c8":"background:#ffc2cc"}">${st==="Approved"&&v.outAt?"Left":st==="Escalated"?"Sent to admin":esc(st)}</span>`;
   const img=visitImgs[v.id]?`<img class="proofimg" style="width:72px;height:72px;object-fit:cover;border-radius:10px" alt="photo" src="data:image/jpeg;base64,${visitImgs[v.id]}">`:(v.photo?`<button type="button" class="btn small ghost" data-vshow="${esc(v.id)}">📷</button>`:'<span class="dueline" style="font-size:11px">no photo</span>');
-  const dec=st!=="Pending"?`<div class="m">${st==="Approved"?"Allowed":"Refused"} by ${esc(v.decidedBy||"")}${v.approvedBy?" · "+esc(v.approvedBy)+" said OK":""}${v.note?" · "+esc(v.note):""} · ${hm(v.decidedAt)}</div>`:"";
+  const escl=st==="Escalated"?`<div class="m" style="color:#b25e00"><b>Sent to admin</b>${v.escNote?" · "+esc(v.escNote):""} · ${hm(v.escalatedAt)}</div>`:"";
+  const dec=escl+(st!=="Pending"&&st!=="Escalated"?`<div class="m">${st==="Approved"?"Allowed":"Refused"} by ${esc(v.decidedBy||"")}${v.approvedBy?" · "+esc(v.approvedBy)+" said OK":""}${v.note?" · "+esc(v.note):""} · ${hm(v.decidedAt)}</div>`:"");
   const act=[];
-  if(st==="Pending"&&o.decide) act.push(`<button type="button" class="btn small green" data-vdec="Approved|${esc(v.id)}">Approve</button><button type="button" class="btn small ghost danger" data-vdec="Denied|${esc(v.id)}">Deny</button>`);
+  if((st==="Pending"||st==="Escalated")&&o.decide) act.push(`<button type="button" class="btn small green" data-vdec="Approved|${esc(v.id)}">Approve</button><button type="button" class="btn small ghost danger" data-vdec="Denied|${esc(v.id)}">Deny</button>`);
+  if(st==="Pending"&&o.escalate) act.push(`<button type="button" class="btn small ghost" data-vesc="${esc(v.id)}">⬆ Can't decide · send to admin</button>`);
   if(st==="Approved"&&!v.outAt&&o.decide) act.push(`<button type="button" class="btn small" data-vout="${esc(v.id)}">Mark as left</button>`);
   return `<div class="rec" style="${v.sales?"border-color:#c81e45":""}"><div style="display:flex;gap:10px"><div data-vph="${esc(v.id)}" style="flex:none">${img}</div><div style="flex:1;min-width:0">
     <div class="t"><span>${esc(v.name)}</span>${pill}</div>
@@ -2051,29 +2054,35 @@ function renderGate(){
   const el=$("v-gate"); if(!el||!isWatch()){ if(el) el.innerHTML=""; return; }
   if(visitErr&&!visitData){ el.innerHTML=`<div class="card adminblock"><p class="dueline" style="color:#c81e45">${esc(visitErr)}</p><button class="btn small" id="gRetry">Try again</button></div>`; $("gRetry").onclick=loadGate; return; }
   if(!visitData){ el.innerHTML='<div class="empty">Loading…</div>'; return; }
-  const all=visitData.visitors, pend=all.filter(v=>v.status==="Pending"), inside=all.filter(v=>v.status==="Approved"&&!v.outAt), done=all.filter(v=>v.status!=="Pending"&&!(v.status==="Approved"&&!v.outAt));
+  const all=visitData.visitors, esc2=all.filter(v=>v.status==="Escalated"), pend=all.filter(v=>v.status==="Pending"), inside=all.filter(v=>v.status==="Approved"&&!v.outAt), done=all.filter(v=>v.status!=="Pending"&&v.status!=="Escalated"&&!(v.status==="Approved"&&!v.outAt));
   el.innerHTML=`<div class="section-head"><h3>Gate · visitors</h3><button class="btn small" id="gAdd">+ Add visitor</button></div>
    <p class="dueline" style="margin:0 0 10px">When someone scans the poster, they appear under <b>Waiting</b>. Call the flat owner, then tap Approve or Deny. Even if the committee OKs by phone, record the visitor here.</p>
-   <h4 style="margin:12px 0 6px">Waiting (${pend.length})</h4>${pend.map(v=>visitCard(v,{decide:true})).join("")||'<div class="empty">Nobody is waiting.</div>'}
+   <h4 style="margin:12px 0 6px">Waiting (${pend.length})</h4>${pend.map(v=>visitCard(v,{decide:true,escalate:true})).join("")||'<div class="empty">Nobody is waiting.</div>'}
+   ${esc2.length?`<h4 style="margin:12px 0 6px">Sent to admin (${esc2.length})</h4><p class="dueline" style="margin:0 0 6px">The admin was notified. If a committee member phones you with a decision, tap Approve or Deny here.</p>${esc2.map(v=>visitCard(v,{decide:true})).join("")}`:""}
    <h4 style="margin:12px 0 6px">Inside now (${inside.length})</h4>${inside.map(v=>visitCard(v,{decide:true})).join("")||'<div class="empty">No approved visitors inside.</div>'}
    <details class="fsec"><summary><b>Today's other entries (${done.length})</b></summary>${done.map(v=>visitCard(v,{})).join("")||'<div class="empty">None yet.</div>'}</details>`;
-  $("gAdd").onclick=addVisitorModal; loadVisitImgs(pend.concat(inside));
+  $("gAdd").onclick=addVisitorModal; loadVisitImgs(pend.concat(esc2,inside));
 }
 function renderVisitors(){
   const el=$("v-visitors"); if(!el||!isAdmin()) return;
   if(!visitData){ el.innerHTML='<div class="empty">Loading…</div>'; return; }
-  const list=visitData.visitors.filter(v=>!visitFlagOnly||v.sales||v.status==="Denied");
+  const list=visitData.visitors.filter(v=>!visitFlagOnly||v.sales||v.status==="Denied"||v.status==="Escalated").sort((x,y)=>(y.status==="Escalated")-(x.status==="Escalated"));
+  const needs=visitData.visitors.filter(v=>v.status==="Escalated").length;
   const b=(d,l)=>`<button type="button" data-vdays="${d}" class="${visitDays===d?"on":""}">${l}</button>`;
   el.innerHTML=`<div class="seg" style="margin:0 0 10px">${b(1,"Today")}${b(7,"7 days")}${b(30,"30 days")}${b(90,"90 days")}</div>
    <div style="margin:0 0 10px"><label style="font-size:14px"><input type="checkbox" id="vFlag" ${visitFlagOnly?"checked":""}> Only sales / refused entries</label></div>
-   <p class="dueline" style="margin:0 0 8px">${list.length} entries. Photos are deleted automatically after ${visitData.keepDays} days; the names stay in the sheet (Visitors tab).</p>
+   ${needs?`<div class="notebox" style="background:#ffb866"><b>${needs} visitor${needs>1?"s need":" needs"} a decision</b> (sent by the watchman). Approve or Deny below.</div>`:""}
+   <p class="dueline" style="margin:8px 0">${list.length} entries. Photos are deleted automatically after ${visitData.keepDays} days; the names stay in the sheet (Visitors tab).</p>
    ${list.map(v=>visitCard(v,{date:true,decide:canEdit()})).join("")||'<div class="empty">No visitors in this period.</div>'}`;
   $("vFlag").onchange=e=>{ visitFlagOnly=e.target.checked; renderVisitors(); };
   el.querySelectorAll("[data-vdays]").forEach(x=>x.onclick=()=>{ visitDays=Number(x.dataset.vdays); visitData=null; renderVisitors(); loadGate(); });
 }
 function visitDecideModal(id,dec){
   const v=visitData.visitors.find(x=>x.id===id); if(!v) return;
-  if(dec==="Approved"){
+  if(dec==="Approved"&&isFullAdmin()){
+    openModal({title:"Allow "+v.name+"?",sub:"Flat "+esc(v.flat)+" · "+esc(v.purpose),body:`<div class="field"><label for="dNote">Note (optional)</label><input id="dNote" maxlength="200"></div><p class="dueline">This is recorded as approved by the committee ("${esc(session.name||"Admin")}").</p>`,
+      actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Approve",cls:"green",onClick:async close=>{ await apiPost({action:"visitDecide",id,decision:"Approved",note:$("dNote").value}); close(); toast("Visitor approved. The owner is notified."); await loadGate(); }}]});
+  } else if(dec==="Approved"){
     const sales=isSales(v.purpose);
     openModal({title:"Allow "+v.name+"?",sub:"Flat "+esc(v.flat)+" · "+esc(v.purpose),
       body:`<div class="field"><label for="dBy">Who said it is OK?</label><select id="dBy">${sales?"":'<option value="Owner">Flat owner (on phone)</option><option value="Tenant">Tenant (on phone)</option>'}<option value="Committee">Committee member (on phone)</option>${sales?"":'<option value="Watchman">I know this person</option>'}</select></div>
@@ -2094,7 +2103,14 @@ function addVisitorModal(){
     }}]});
   get=visitFormBind();
 }
+function visitEscalateModal(id){
+  const v=visitData.visitors.find(x=>x.id===id); if(!v) return;
+  openModal({title:"Send to admin?",sub:esc(v.name)+" · Flat "+esc(v.flat)+" · "+esc(v.purpose),
+    body:`<div class="field"><label for="eWhy">Why can't you decide?</label><select id="eWhy"><option>Owner not reachable</option><option>Not sure about this visitor</option><option>Sales / official - needs committee</option><option>Other</option></select></div><div class="field"><label for="eNote">Note (optional)</label><input id="eNote" maxlength="150"></div><p class="dueline">The admin gets a phone notification and an email, and decides inside the app. The visitor is told to wait.</p>`,
+    actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Send to admin",onClick:async close=>{ await apiPost({action:"visitEscalate",id,reason:$("eWhy").value,note:$("eNote").value}); close(); toast("Sent to the admin."); await loadGate(); }}]});
+}
 document.addEventListener("click",async e=>{
+  const es=e.target.closest("[data-vesc]"); if(es) return visitEscalateModal(es.dataset.vesc);
   const d=e.target.closest("[data-vdec]"); if(d){ const [dec,id]=d.dataset.vdec.split("|"); return visitDecideModal(id,dec); }
   const o=e.target.closest("[data-vout]"); if(o){ try{ await apiPost({action:"visitOut",id:o.dataset.vout}); toast("Marked as left."); await loadGate(); }catch(err){ toast(err.message,true); } return; }
   const s=e.target.closest("[data-vshow]"); if(s){ const v=visitData&&visitData.visitors.find(x=>x.id===s.dataset.vshow); if(v){ s.textContent="…"; await loadVisitImgs([v]); if(!visitImgs[v.id]) s.textContent="no photo"; } }
