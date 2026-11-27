@@ -1208,9 +1208,25 @@ function pickerBind(id,max){
   $(id+"T").onclick=e=>{ const r=e.target.closest("[data-pk]"); if(r){ arr.splice(Number(r.dataset.pk),1); draw(); } };
   return ()=>arr.slice();
 }
+function b64File(b64,name){ const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new File([u],name,{type:"image/jpeg"}); }
+function shareFilesModal(photos,text,title){
+  const files=()=>photos.map((p,i)=>b64File(p,"mahitha-"+(i+1)+".jpg"));
+  openModal({title:title||"Share on WhatsApp",sub:"The photos and the message go together. Tap Share, then choose your community group in WhatsApp.",
+    body:`<div class="thumbs">${photos.map(p=>`<div class="th"><img alt="Photo to share" src="data:image/jpeg;base64,${p}"></div>`).join("")}</div><div class="field"><textarea id="shText" style="min-height:130px">${esc(text)}</textarea></div>`,
+    actions:[{label:"Close",cls:"ghost",cancel:true},
+      {label:"Save photos",cls:"ghost",onClick:async()=>{ files().forEach((f,i)=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(f); a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); }); }},
+      {label:"Share on WhatsApp",cls:"green",onClick:async()=>{
+        const t=$("shText").value, fl=files();
+        if(navigator.canShare&&navigator.canShare({files:fl})){ try{ await navigator.share({files:fl,text:t}); }catch(err){ if(err&&err.name!=="AbortError") throw err; } }
+        else { window.open(wa(t),"_blank","noopener"); toast("This browser cannot attach photos by itself. The message is opened; use Save photos and attach them in WhatsApp.",true); }
+      }}]});
+}
 const CAT_LABEL={owner:"Maintenance payments",tanker:"Water tanker payments",repair:"Development activities"};
 async function proofGallery(items,title){
-  openModal({title:title||"Bills and proofs",body:`<div id="pgBox">${items.map(r=>`<div class="rec"><div class="t"><span>${esc(r.title)}</span><span>${r.amount?rs(r.amount):""}</span></div><div class="m">${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}</div>${Array.from({length:r.n},(_,i)=>`<div class="pf" data-rid="${esc(r.id)}" data-i="${i}" style="text-align:center;color:#6b6358;font-size:13px">Loading…</div>`).join("")}</div>`).join("")||'<div class="empty">Nothing here yet.</div>'}</div>`,actions:[{label:"Close",cls:"ghost",cancel:true}]});
+  openModal({title:title||"Bills and proofs",body:`<div id="pgBox">${items.map(r=>`<div class="rec"><div class="t"><span>${esc(r.title)}</span><span>${r.amount?rs(r.amount):""}</span></div><div class="m">${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}</div>${canEdit()?`<div style="margin:4px 0"><button type="button" class="btn small green" data-pgshare="${esc(r.id)}">↗ Share on WhatsApp</button></div>`:""}${Array.from({length:r.n},(_,i)=>`<div class="pf" data-rid="${esc(r.id)}" data-i="${i}" style="text-align:center;color:#6b6358;font-size:13px">Loading…</div>`).join("")}</div>`).join("")||'<div class="empty">Nothing here yet.</div>'}</div>`,actions:[{label:"Close",cls:"ghost",cancel:true}]});
+  $("pgBox").onclick=e=>{ const b=e.target.closest("[data-pgshare]"); if(!b) return; const r=items.find(x=>String(x.id)===b.dataset.pgshare); if(!r) return;
+    const ph=Array.from(b.closest(".rec").querySelectorAll("img.proofimg")).map(im=>im.src.split(",")[1]); if(!ph.length) return toast("Wait for the photos to load, then try again.",true);
+    shareFilesModal(ph,`*${data.config.association}*\n${r.title}${r.amount?" · "+rs(r.amount):""}\n${fmtDate(r.date)}${r.note?"\n"+r.note:""}`); };
   for(const box of Array.from(document.querySelectorAll("#pgBox .pf"))){
     try{ const j=await apiPost({action:"recordFile",id:box.dataset.rid,i:Number(box.dataset.i)}); box.innerHTML=`<img class="proofimg" alt="proof" src="data:image/jpeg;base64,${j.data}">`; }
     catch(err){ box.innerHTML='<span style="color:#c81e45">'+esc(err.message)+'</span>'; }
@@ -1456,7 +1472,7 @@ function tankerModal(mi,ei){
     body:`<div class="two"><div class="field"><label for="tDate">Date</label><input type="date" id="tDate" value="${e?esc(String(e.date).slice(0,10)):todayISO()}"></div><div class="field"><label for="tKind">Type</label><select id="tKind"><option value="HMWSSB" ${kind==="HMWSSB"?"selected":""}>GHMC / HMWSSB</option><option value="Commercial" ${kind==="Commercial"?"selected":""}>Private / Commercial</option></select></div></div>
     <div class="two"><div class="field"><label for="tNo">Token / vehicle no (optional)</label><input id="tNo" maxlength="12" inputmode="text" value="${e?esc(tripNo(e)):""}"></div><div class="field"><label for="tCost">Cost ₹</label><input type="number" id="tCost" value="${e?e.cost:(last.cost||(kind==="Commercial"?1400:1000))}" inputmode="decimal"></div></div>
     <div class="field"><label for="tBata">Driver bata ₹</label><input type="number" id="tBata" value="${e?e.bata:(last.bata!=null?last.bata:100)}" inputmode="decimal"></div>
-    ${e?"":pickerHTML("tP","Payment screenshot (optional)")}`,
+    ${e?"":pickerHTML("tP","Payment screenshot / water bill (optional)")+`<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0"><input type="checkbox" id="tShare" ${localStorage.getItem("tk_share")==="0"?"":"checked"}> Share these photos on the WhatsApp group after saving</label>`}`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:e?"Save":"+ Add tanker",onClick:async close=>{
       if(!$("tDate").value) throw new Error("Choose the date");
       const body={kind:$("tKind").value,tokenNo:$("tNo").value,cost:$("tCost").value,bata:$("tBata").value};
@@ -1466,7 +1482,9 @@ function tankerModal(mi,ei){
       let tn="Tanker added to the sheet.";
       if(ph.length){ try{ await apiPost({action:"addRecord",category:"tanker",date:tdate,title:ttitle,amount:tamt,photos:ph.map(d=>({data:d}))}); tn="Tanker added with its screenshot."; }catch(err){ tn="Tanker added, but the screenshot could not be saved: "+err.message; } }
       try{ fundData=await apiPost({action:"fundStatement"}); }catch(x){} try{ const rj=await apiPost({action:"records",category:"tanker",month:""}); tankProofs=rj.records||[]; }catch(x){}
-      close(); toast(tn); renderFund();
+      const doShare=ph.length&&$("tShare")&&$("tShare").checked; try{ localStorage.setItem("tk_share",$("tShare")&&!$("tShare").checked?"0":"1"); }catch(x){}
+      const kl=body.kind==="Commercial"?"Commercial tanker":"GHMC / HMWSSB tanker", cap=`💧 *Water tanker* · ${fmtDate(tdate)}\n${kl}${body.tokenNo?" · "+body.tokenNo:""}\nWater ${rs(parseFloat(body.cost)||0)} + driver bata ${rs(parseFloat(body.bata)||0)} = *${rs(tamt)}*\nPaid. Payment screenshot and water bill attached.\n\n- ${data.config.association}`;
+      close(); toast(tn); renderFund(); if(doShare) shareFilesModal(ph,cap,"Share tanker bill");
     }}]});
   if(!e){ getTP=pickerBind("tP",2); $("tKind").onchange=()=>{ $("tCost").value=$("tKind").value==="Commercial"?1400:1000; }; }
 }
