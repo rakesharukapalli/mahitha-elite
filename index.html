@@ -2035,6 +2035,7 @@ function visitCard(v,o){
   if((st==="Pending"||st==="Escalated")&&o.decide) act.push(`<button type="button" class="btn small green" data-vdec="Approved|${esc(v.id)}">Approve</button><button type="button" class="btn small ghost danger" data-vdec="Denied|${esc(v.id)}">Deny</button>`);
   if(st==="Pending"&&o.escalate) act.push(`<button type="button" class="btn small ghost" data-vesc="${esc(v.id)}">⬆ Can't decide · send to admin</button>`);
   if(st==="Approved"&&!v.outAt&&o.decide) act.push(`<button type="button" class="btn small" data-vout="${esc(v.id)}">Mark as left</button>`);
+  if(o.del) act.push(`<button type="button" class="btn small ghost danger" data-vdel="${esc(v.id)}">🗑 Delete</button>`);
   return `<div class="rec" style="${v.sales?"border-color:#c81e45":""}"><div style="display:flex;gap:10px"><div data-vph="${esc(v.id)}" style="flex:none">${img}</div><div style="flex:1;min-width:0">
     <div class="t"><span>${esc(v.name)}</span>${pill}</div>
     <div class="m">📞 <a href="tel:${esc(v.phone)}">${esc(v.phone)}</a> · <b${v.sales?' style="color:#c81e45"':""}>${esc(v.purpose)}</b>${v.company?" · "+esc(v.company):""}${v.vehicle?" · 🚗 "+esc(v.vehicle):""}</div>
@@ -2073,7 +2074,7 @@ function renderVisitors(){
    <div style="margin:0 0 10px"><label style="font-size:14px"><input type="checkbox" id="vFlag" ${visitFlagOnly?"checked":""}> Only sales / refused entries</label></div>
    ${needs?`<div class="notebox" style="background:#ffb866"><b>${needs} visitor${needs>1?"s need":" needs"} a decision</b> (sent by the watchman). Approve or Deny below.</div>`:""}
    <p class="dueline" style="margin:8px 0">${list.length} entries. Photos are deleted automatically after ${visitData.keepDays} days; the names stay in the sheet (Visitors tab).</p>
-   ${list.map(v=>visitCard(v,{date:true,decide:canEdit()})).join("")||'<div class="empty">No visitors in this period.</div>'}`;
+   ${list.map(v=>visitCard(v,{date:true,decide:canEdit(),del:canEdit()})).join("")||'<div class="empty">No visitors in this period.</div>'}`;
   $("vFlag").onchange=e=>{ visitFlagOnly=e.target.checked; renderVisitors(); };
   el.querySelectorAll("[data-vdays]").forEach(x=>x.onclick=()=>{ visitDays=Number(x.dataset.vdays); visitData=null; renderVisitors(); loadGate(); });
 }
@@ -2110,6 +2111,8 @@ function visitEscalateModal(id){
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Send to admin",onClick:async close=>{ await apiPost({action:"visitEscalate",id,reason:$("eWhy").value,note:$("eNote").value}); close(); toast("Sent to the admin."); await loadGate(); }}]});
 }
 document.addEventListener("click",async e=>{
+  const dl=e.target.closest("[data-vdel]"); if(dl){ const v=visitData&&visitData.visitors.find(x=>x.id===dl.dataset.vdel); if(!v) return;
+    return confirmModal("Delete this visitor entry?",esc(v.name)+" · Flat "+esc(v.flat)+" · "+dm(v.created)+". It is removed from the sheet and the photo is deleted. This cannot be undone.","Delete",async()=>{ await apiPost({action:"visitDelete",id:v.id}); delete visitImgs[v.id]; toast("Entry deleted."); await loadGate(); }); }
   const es=e.target.closest("[data-vesc]"); if(es) return visitEscalateModal(es.dataset.vesc);
   const d=e.target.closest("[data-vdec]"); if(d){ const [dec,id]=d.dataset.vdec.split("|"); return visitDecideModal(id,dec); }
   const o=e.target.closest("[data-vout]"); if(o){ try{ await apiPost({action:"visitOut",id:o.dataset.vout}); toast("Marked as left."); await loadGate(); }catch(err){ toast(err.message,true); } return; }
