@@ -339,7 +339,8 @@ h1{font-weight:900;letter-spacing:-.8px}.sub{color:var(--soft)}
 .rec{padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin:0 6px 10px 0;color:var(--ink)}.rec .t{display:flex;justify-content:space-between;gap:8px;font-weight:900}.rec .m{font-size:12px;color:var(--soft);margin:2px 0 8px}
 .proofimg{display:block;max-width:100%;margin:6px auto 12px;border:2px solid var(--ink);border-radius:10px}
 .btn.tiny{padding:6px 9px;font-size:12px;border-radius:9px}
-body.stand>*:not(#visitPage):not(#toast):not(#modalRoot){display:none!important}#visitPage{max-width:520px;margin:0 auto;padding:16px}
+body.stand>*:not(#visitPage):not(#toast):not(#modalRoot):not(#camOv){display:none!important}
+#camOv{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}#camOv video{width:100%;max-height:78vh;object-fit:cover;background:#111}.camtip{color:#fff;font-weight:800;margin:10px 0}.camacts{display:flex;gap:12px;padding:10px 0 20px}#visitPage{max-width:520px;margin:0 auto;padding:16px}
 .poster2,.poster2 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 .poster2{--navy:#0f2a52;--gold:#f2b632;--red:#c81e45;background:#fff;color:var(--navy);border:5px solid var(--navy);border-radius:22px;overflow:hidden;text-align:center;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Telugu","Noto Sans Devanagari",sans-serif}
 .p2head{display:flex;align-items:center;gap:12px;justify-content:center;padding:14px 12px;background:var(--navy);color:#fff}.p2head img{width:48px;height:48px;border-radius:12px}.p2head div{text-align:left;line-height:1.1}.p2head b{display:block;font-size:24px;letter-spacing:1.5px}.p2head span{font-size:12px;letter-spacing:2px;color:var(--gold);font-weight:700;text-transform:uppercase}
@@ -1969,6 +1970,21 @@ const isSales=p=>String(p).indexOf("Sales")===0;
 let visitData=null, visitErr="", visitImgs={}, gateTimer=null, visitDays=1, visitFlagOnly=false;
 const hm=iso=>{ const d=new Date(iso); return isNaN(d)?"":d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}); };
 const dm=iso=>{ const d=new Date(iso); return isNaN(d)?"":d.toLocaleDateString([],{day:"2-digit",month:"short"}); };
+/* In-page camera (no separate camera app): avoids the "low memory" failure some phones show when a browser opens the full camera app */
+function cameraCapture(facing){
+  return new Promise((resolve,reject)=>{
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)) return reject(new Error("no camera api"));
+    let stream=null; const ov=document.createElement("div"); ov.id="camOv";
+    ov.innerHTML=`<video playsinline autoplay muted></video><div class="camtip">${facing==="user"?"Look at the camera":"Point at the visitor's face"}</div><div class="camacts"><button type="button" class="btn ghost" id="camX">Cancel</button><button type="button" class="btn green" id="camGo" disabled>📷 Capture</button></div>`;
+    document.body.appendChild(ov); const v=ov.querySelector("video"); if(facing==="user") v.style.transform="scaleX(-1)";
+    const done=(val,err)=>{ try{ if(stream) stream.getTracks().forEach(t=>t.stop()); }catch(e){} ov.remove(); err?reject(err):resolve(val); };
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:720},height:{ideal:720}},audio:false}).then(st=>{
+      stream=st; v.srcObject=st; v.onloadedmetadata=()=>{ ov.querySelector("#camGo").disabled=false; };
+      ov.querySelector("#camGo").onclick=()=>{ try{ const w=v.videoWidth,h=v.videoHeight,k=Math.min(1,640/Math.max(w,h)),c=document.createElement("canvas"); c.width=Math.round(w*k); c.height=Math.round(h*k); c.getContext("2d").drawImage(v,0,0,c.width,c.height); const out=c.toDataURL("image/jpeg",.7).split(",")[1]; c.width=c.height=1; done(out); }catch(e){ done(null,e); } };
+      ov.querySelector("#camX").onclick=()=>done(null);
+    }).catch(e=>done(null,e));
+  });
+}
 function visitFormHTML(staff){
   return `<div class="field"><label for="vName">Full name</label><input id="vName" maxlength="60" autocomplete="name"></div>
   <div class="two"><div class="field"><label for="vPhone">Mobile number</label><input id="vPhone" type="tel" inputmode="numeric" maxlength="14" autocomplete="tel"></div>
@@ -1986,7 +2002,8 @@ function visitFormBind(){
   const keep=()=>{ try{ const o={}; ids.forEach(i=>o[i]=$(i).value); sessionStorage.setItem("vform",JSON.stringify(o)); }catch(e){} };
   ids.forEach(i=>{ $(i).addEventListener("input",keep); $(i).addEventListener("change",keep); });
   $("vPurpose").onchange=()=>{ $("vSalesNote").hidden=!isSales($("vPurpose").value); keep(); }; $("vSalesNote").hidden=!isSales($("vPurpose").value);
-  $("vPhB").onclick=()=>$("vPhF").click();
+  const staffMode=!$("vNoPh");
+  $("vPhB").onclick=async()=>{ try{ const b=await cameraCapture(staffMode?"environment":"user"); if(b){ ph=b; $("vPhT").innerHTML=`<div class="th"><img alt="photo" src="data:image/jpeg;base64,${ph}"></div>`; $("vPhB").textContent="📷 Retake"; } }catch(err){ toast("Could not open the camera here. Opening your phone's camera app instead.",true); $("vPhF").click(); } };
   if($("vNoPh")) $("vNoPh").onclick=e=>{ e.preventDefault(); noPh=!noPh; $("vNoPhNote").hidden=!noPh; $("vNoPh").textContent=noPh?"Changed my mind, I will take a selfie":"Camera not working? Continue without a photo"; };
   $("vPhF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ ph=await shrinkImage(f,640,.7); $("vPhT").innerHTML=`<div class="th"><img alt="photo" src="data:image/jpeg;base64,${ph}"></div>`; $("vPhB").textContent="📷 Retake"; }catch(err){ toast(err.message,true); } e.target.value=""; };
   return ()=>({name:$("vName").value.trim(),phone:$("vPhone").value,flat:$("vFlat").value.trim(),purpose:$("vPurpose").value,company:$("vCompany").value.trim(),vehicle:$("vVeh").value.trim(),website:$("vWeb").value,photo:ph,noPhoto:noPh&&!ph});
@@ -2145,7 +2162,8 @@ document.addEventListener("click",async e=>{
   const dl=e.target.closest("[data-vdel]"); if(dl){ const v=visitData&&visitData.visitors.find(x=>x.id===dl.dataset.vdel); if(!v) return;
     return confirmModal("Delete this visitor entry?",esc(v.name)+" · Flat "+esc(v.flat)+" · "+dm(v.created)+". It is removed from the sheet and the photo is deleted. This cannot be undone.","Delete",async()=>{ await apiPost({action:"visitDelete",id:v.id}); delete visitImgs[v.id]; toast("Entry deleted."); await loadGate(); }); }
   const ap=e.target.closest("[data-vaddph]"); if(ap){ const id=ap.dataset.vaddph, i=document.createElement("input"); i.type="file"; i.accept="image/*"; i.setAttribute("capture","environment");
-    i.onchange=async()=>{ const f=i.files[0]; if(!f) return; try{ const ph=await shrinkImage(f,640,.7); await apiPost({action:"visitAddPhoto",id,photo:ph}); delete visitImgs[id]; toast("Photo saved."); await loadGate(); }catch(err){ toast(err.message,true); } }; i.click(); return; }
+    i.onchange=async()=>{ const f=i.files[0]; if(!f) return; try{ const ph=await shrinkImage(f,640,.7); await apiPost({action:"visitAddPhoto",id,photo:ph}); delete visitImgs[id]; toast("Photo saved."); await loadGate(); }catch(err){ toast(err.message,true); } };
+    try{ const b=await cameraCapture("environment"); if(b){ await apiPost({action:"visitAddPhoto",id,photo:b}); delete visitImgs[id]; toast("Photo saved."); await loadGate(); } }catch(err){ i.click(); } return; }
   const es=e.target.closest("[data-vesc]"); if(es) return visitEscalateModal(es.dataset.vesc);
   const d=e.target.closest("[data-vdec]"); if(d){ const [dec,id]=d.dataset.vdec.split("|"); return visitDecideModal(id,dec); }
   const o=e.target.closest("[data-vout]"); if(o){ try{ await apiPost({action:"visitOut",id:o.dataset.vout}); toast("Marked as left."); await loadGate(); }catch(err){ toast(err.message,true); } return; }
