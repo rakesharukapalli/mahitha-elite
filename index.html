@@ -1843,9 +1843,16 @@ document.addEventListener("click",async e=>{
 $("newNotice").hidden = true;
 let cPhotos=[];
 function drawThumbs(){ $("cThumbs").innerHTML=cPhotos.map((p,i)=>`<div class="th"><img alt="photo ${i+1}" src="data:image/jpeg;base64,${p}"><button type="button" data-rmphoto="${i}" aria-label="Remove photo">×</button></div>`).join(""); $("cAddPhoto").hidden = cPhotos.length>=2; }
-function shrinkImage(file,mx,q){ return new Promise((res,rej)=>{ const img=new Image(), url=URL.createObjectURL(file);
-  img.onload=()=>{ const max=mx||1000, k=Math.min(1,max/Math.max(img.width,img.height)), c=document.createElement("canvas"); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg",q||.72).split(",")[1]); };
-  img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("Could not read that photo")); }; img.src=url; }); }
+async function shrinkImage(file,mx,q){
+  /* phone cameras give 12-50 megapixel photos: decode them already scaled down so cheap phones do not run out of memory */
+  const max=mx||1000, draw=(src,w,h)=>{ const k=Math.min(1,max/Math.max(w,h)), c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k)); c.getContext("2d").drawImage(src,0,0,c.width,c.height); const out=c.toDataURL("image/jpeg",q||.72).split(",")[1]; c.width=c.height=1; return out; };
+  if(window.createImageBitmap){
+    try{ const bm=await createImageBitmap(file,{resizeWidth:max,resizeQuality:"medium"}); const out=draw(bm,bm.width,bm.height); if(bm.close) bm.close(); if(out&&out.length>200) return out; }catch(e){}
+  }
+  return new Promise((res,rej)=>{ const img=new Image(), url=URL.createObjectURL(file);
+    img.onload=()=>{ try{ const out=draw(img,img.naturalWidth||img.width,img.naturalHeight||img.height); URL.revokeObjectURL(url); img.src=""; res(out); }catch(err){ URL.revokeObjectURL(url); rej(new Error("The photo is too big for this phone. Please try again or ask the watchman to take it.")); } };
+    img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("Could not read that photo. Please try again.")); }; img.src=url; });
+}
 $("cAddPhoto").onclick=()=>$("cFile").click();
 $("cFile").onchange=async e=>{ $("cErr").textContent=""; try{ for(const f of Array.from(e.target.files)){ if(cPhotos.length>=2) break; cPhotos.push(await shrinkImage(f)); } }catch(err){ $("cErr").textContent=err.message; } e.target.value=""; drawThumbs(); };
 document.addEventListener("click",e=>{ const r=e.target.closest("[data-rmphoto]"); if(r){ cPhotos.splice(Number(r.dataset.rmphoto),1); drawThumbs(); } });
@@ -1970,15 +1977,19 @@ function visitFormHTML(staff){
   <div id="vSalesNote" class="notebox" style="background:#ffd9df" hidden><b>Sales, marketing and survey visits are not allowed</b> unless the committee permits. Your request will go to the committee.</div>
   <div class="two"><div class="field"><label for="vCompany">Company / office (if any)</label><input id="vCompany" maxlength="60"></div>
   <div class="field"><label for="vVeh">Vehicle number (optional)</label><input id="vVeh" maxlength="15" style="text-transform:uppercase"></div></div>
-  <div class="field"><label>${staff?"Photo of the visitor":"Your photo (selfie)"}</label><div class="thumbs" id="vPhT"></div><button type="button" class="btn small" id="vPhB">📷 ${staff?"Take photo":"Take selfie"}</button><input type="file" id="vPhF" accept="image/*" ${staff?"":'capture="user"'} hidden></div>
+  <div class="field"><label>${staff?"Photo of the visitor":"Your photo (selfie)"}</label><div class="thumbs" id="vPhT"></div><button type="button" class="btn small" id="vPhB">📷 ${staff?"Take photo":"Take selfie"}</button><input type="file" id="vPhF" accept="image/*" ${staff?"":'capture="user"'} hidden>${staff?"":'<div style="margin-top:8px"><a href="#" id="vNoPh" style="font-size:13px">Camera not working? Continue without a photo</a><div id="vNoPhNote" class="dueline" style="font-size:12px" hidden>OK. You will be sent without a photo. The watchman will take your photo at the gate.</div></div>'}</div>
   <input type="text" id="vWeb" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0" aria-hidden="true">`;
 }
 function visitFormBind(){
-  let ph="";
-  $("vPurpose").onchange=()=>{ $("vSalesNote").hidden=!isSales($("vPurpose").value); };
+  let ph="", noPh=false; const ids=["vName","vPhone","vFlat","vPurpose","vCompany","vVeh"];
+  try{ const sv=JSON.parse(sessionStorage.getItem("vform")||"{}"); ids.forEach(i=>{ if(sv[i]) $(i).value=sv[i]; }); }catch(e){}
+  const keep=()=>{ try{ const o={}; ids.forEach(i=>o[i]=$(i).value); sessionStorage.setItem("vform",JSON.stringify(o)); }catch(e){} };
+  ids.forEach(i=>{ $(i).addEventListener("input",keep); $(i).addEventListener("change",keep); });
+  $("vPurpose").onchange=()=>{ $("vSalesNote").hidden=!isSales($("vPurpose").value); keep(); }; $("vSalesNote").hidden=!isSales($("vPurpose").value);
   $("vPhB").onclick=()=>$("vPhF").click();
-  $("vPhF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ ph=await shrinkImage(f,800,.7); $("vPhT").innerHTML=`<div class="th"><img alt="photo" src="data:image/jpeg;base64,${ph}"></div>`; $("vPhB").textContent="📷 Retake"; }catch(err){ toast(err.message,true); } e.target.value=""; };
-  return ()=>({name:$("vName").value.trim(),phone:$("vPhone").value,flat:$("vFlat").value.trim(),purpose:$("vPurpose").value,company:$("vCompany").value.trim(),vehicle:$("vVeh").value.trim(),website:$("vWeb").value,photo:ph});
+  if($("vNoPh")) $("vNoPh").onclick=e=>{ e.preventDefault(); noPh=!noPh; $("vNoPhNote").hidden=!noPh; $("vNoPh").textContent=noPh?"Changed my mind, I will take a selfie":"Camera not working? Continue without a photo"; };
+  $("vPhF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ ph=await shrinkImage(f,640,.7); $("vPhT").innerHTML=`<div class="th"><img alt="photo" src="data:image/jpeg;base64,${ph}"></div>`; $("vPhB").textContent="📷 Retake"; }catch(err){ toast(err.message,true); } e.target.value=""; };
+  return ()=>({name:$("vName").value.trim(),phone:$("vPhone").value,flat:$("vFlat").value.trim(),purpose:$("vPurpose").value,company:$("vCompany").value.trim(),vehicle:$("vVeh").value.trim(),website:$("vWeb").value,photo:ph,noPhoto:noPh&&!ph});
 }
 /* the page a stranger sees after scanning the QR */
 function visitStart(){
@@ -2000,7 +2011,7 @@ function visitStart(){
       if(v.phone.replace(/\D/g,"").length<10) return $("vErr").textContent="Please enter a 10-digit mobile number.";
       if(!/^\d{3}$/.test(v.flat)) return $("vErr").textContent="Please enter the 3-digit flat number.";
       if(!v.purpose) return $("vErr").textContent="Please choose the purpose of your visit.";
-      if(!v.photo) return $("vErr").textContent="Please take a selfie.";
+      if(!v.photo&&!v.noPhoto) return $("vErr").textContent="Please take a selfie. If your camera does not work, tap \"Continue without a photo\".";
       $("vSend").disabled=true; $("vSend").textContent="Sending…";
       try{ const j=await apiPost(Object.assign({action:"visitSubmit",token:""},v)); status(j.id,j.secret,v.flat); }
       catch(err){ $("vErr").textContent=err.message; $("vSend").disabled=false; $("vSend").textContent="Send to security"; }
@@ -2047,11 +2058,12 @@ function posterStart(){
 function visitCard(v,o){
   o=o||{}; const st=v.status, cls=st==="Approved"?"green":st==="Denied"?"danger":"";
   const pill=`<span class="pill" style="${st==="Pending"?"background:var(--gold)":st==="Escalated"?"background:#ffb866":st==="Approved"?"background:#b7f0c8":"background:#ffc2cc"}">${st==="Approved"&&v.outAt?"Left":st==="Escalated"?"Sent to admin":esc(st)}</span>`;
-  const img=visitImgs[v.id]?`<img class="proofimg" style="width:72px;height:72px;object-fit:cover;border-radius:10px" alt="photo" src="data:image/jpeg;base64,${visitImgs[v.id]}">`:(v.photo?`<button type="button" class="btn small ghost" data-vshow="${esc(v.id)}">📷</button>`:'<span class="dueline" style="font-size:11px">no photo</span>');
+  const img=visitImgs[v.id]?`<img class="proofimg" style="width:72px;height:72px;object-fit:cover;border-radius:10px" alt="photo" src="data:image/jpeg;base64,${visitImgs[v.id]}">`:(v.photo?`<button type="button" class="btn small ghost" data-vshow="${esc(v.id)}">📷</button>`:'<span style="font-size:11px;font-weight:800;color:#c81e45">No photo</span>');
   const escl=st==="Escalated"?`<div class="m" style="color:#b25e00"><b>Sent to admin</b>${v.escNote?" · "+esc(v.escNote):""} · ${hm(v.escalatedAt)}</div>`:"";
   const dec=escl+(st!=="Pending"&&st!=="Escalated"?`<div class="m">${st==="Approved"?"Allowed":"Refused"} by ${esc(v.decidedBy||"")}${v.approvedBy?" · "+esc(v.approvedBy)+" said OK":""}${v.note?" · "+esc(v.note):""} · ${hm(v.decidedAt)}</div>`:"");
   const act=[];
   if((st==="Pending"||st==="Escalated")&&o.decide) act.push(`<button type="button" class="btn small green" data-vdec="Approved|${esc(v.id)}">Approve</button><button type="button" class="btn small ghost danger" data-vdec="Denied|${esc(v.id)}">Deny</button>`);
+  if(!v.photo&&st!=="Denied"&&o.decide) act.push(`<button type="button" class="btn small" data-vaddph="${esc(v.id)}">📷 Take photo</button>`);
   if(st==="Pending"&&o.escalate) act.push(`<button type="button" class="btn small ghost" data-vesc="${esc(v.id)}">⬆ Can't decide · send to admin</button>`);
   if(st==="Approved"&&!v.outAt&&o.decide) act.push(`<button type="button" class="btn small" data-vout="${esc(v.id)}">Mark as left</button>`);
   if(o.del) act.push(`<button type="button" class="btn small ghost danger" data-vdel="${esc(v.id)}">🗑 Delete</button>`);
@@ -2132,6 +2144,8 @@ function visitEscalateModal(id){
 document.addEventListener("click",async e=>{
   const dl=e.target.closest("[data-vdel]"); if(dl){ const v=visitData&&visitData.visitors.find(x=>x.id===dl.dataset.vdel); if(!v) return;
     return confirmModal("Delete this visitor entry?",esc(v.name)+" · Flat "+esc(v.flat)+" · "+dm(v.created)+". It is removed from the sheet and the photo is deleted. This cannot be undone.","Delete",async()=>{ await apiPost({action:"visitDelete",id:v.id}); delete visitImgs[v.id]; toast("Entry deleted."); await loadGate(); }); }
+  const ap=e.target.closest("[data-vaddph]"); if(ap){ const id=ap.dataset.vaddph, i=document.createElement("input"); i.type="file"; i.accept="image/*"; i.setAttribute("capture","environment");
+    i.onchange=async()=>{ const f=i.files[0]; if(!f) return; try{ const ph=await shrinkImage(f,640,.7); await apiPost({action:"visitAddPhoto",id,photo:ph}); delete visitImgs[id]; toast("Photo saved."); await loadGate(); }catch(err){ toast(err.message,true); } }; i.click(); return; }
   const es=e.target.closest("[data-vesc]"); if(es) return visitEscalateModal(es.dataset.vesc);
   const d=e.target.closest("[data-vdec]"); if(d){ const [dec,id]=d.dataset.vdec.split("|"); return visitDecideModal(id,dec); }
   const o=e.target.closest("[data-vout]"); if(o){ try{ await apiPost({action:"visitOut",id:o.dataset.vout}); toast("Marked as left."); await loadGate(); }catch(err){ toast(err.message,true); } return; }
