@@ -876,7 +876,31 @@ function renderResult(){
     ${(owns||isAdmin())&&c.paid>0?`<div class="stack"><button class="btn ghost" data-act="receipts" data-flat="${x.flat}">🧾 Payment receipts</button></div>`:""}
     ${(owns||isAdmin())?`<div class="stack"><button class="btn ghost" data-act="history" data-flat="${x.flat}">🕘 Past months</button></div>`:""}
     ${isAdmin()?`<div class="stack">${canEdit()?`<button class="btn" data-act="record" data-flat="${x.flat}">+ Record payment</button>`:""}${c.due>0?`<button class="btn ghost" data-act="remind" data-flat="${x.flat}">Remind on WhatsApp</button>`:""}</div>`:""}
+    ${isAdmin()?`<details class="fsec fsub" id="resDet"><summary class="section-head"><h3>👤 Resident details</h3><div class="count">from the contact form</div></summary><div id="resDetBody"><div class="empty">Loading…</div></div></details>`:""}
   </div>`;
+  if(isAdmin()) bindResDet(x.flat);
+}
+/* Resident details inside the flat card (admins only): the answers this flat gave in the contact form */
+function resBody(r){
+  const own=r.bd?`<div class="detail"><span>${esc(r.name||"Resident")} (self)</span><b>🎂 ${esc(bdText(r.bd))}</b></div>`:"";
+  return `<div class="detail"><span>Name</span><b>${esc(r.name||"—")}${r.role?" · "+esc(r.role):""}</b></div>
+    ${phoneRow("Phone",r.phone)}
+    ${r.email?`<div class="detail"><span>Email</span><b><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></b></div>`:""}
+    ${r.role==="Tenant"?`${r.ownerName?`<div class="detail"><span>Owner</span><b>${esc(r.ownerName)}</b></div>`:""}${phoneRow("Owner phone",r.ownerPhone)}`:""}
+    ${r.members?`<div class="detail"><span>Total members</span><b>${esc(r.members)}</b></div>`:""}
+    ${own}${r.family.map(f=>`<div class="detail"><span>${esc(f.name)}</span><b>${f.bd?"🎂 "+esc(bdText(f.bd)):"—"}</b></div>`).join("")}
+    ${r.vehicles.map(v=>`<div class="detail"><span>${esc(v.type||"Vehicle")}</span><b>${esc(v.no||"—")}</b></div>`).join("")}
+    <p class="dueline" style="margin:6px 0 0">Filled ${esc(r.when||"")}${r.answers>1?" · "+r.answers+" answers from this flat (latest shown)":""}</p>`;
+}
+function bindResDet(flat){
+  const det=$("resDet"), body=$("resDetBody"); if(!det||!body) return;
+  const show=()=>{ const r=resD&&resD.rows.find(x=>String(x.flat)===String(flat));
+    body.innerHTML=r?resBody(r):'<div class="empty">This flat has not filled the contact form yet.</div>'; };
+  det.addEventListener("toggle",async()=>{ if(!det.open) return;
+    if(resD){ show(); return; }
+    body.innerHTML='<div class="empty">Loading…</div>';
+    try{ resD=await apiPost({action:"residents"}); show(); }
+    catch(e){ body.innerHTML='<p class="dueline" style="color:#c81e45">'+esc(e.message)+'</p>'; } });
 }
 function renderOverview(){
   const el = $("overview");
