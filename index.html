@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.3";
+const APP_VERSION="v24.4";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1403,8 +1403,7 @@ function renderWorks(){
   const cnt={open:all.filter(x=>/^open/i.test(x.status)).length, prog:all.filter(x=>/^in progress/i.test(x.status)).length, done:all.filter(isDone).length};
   let list=all.slice();
   if(actFilter==="active") list=list.filter(isOpenish); else if(actFilter==="done") list=list.filter(isDone);
-  const rank=x=>/^in progress/i.test(x.status)?0:isOpenish(x)?1:2;
-  list.sort((a,b)=>rank(a)-rank(b)||(rank(a)<2?((PRI_ORDER[a.priority]??9)-(PRI_ORDER[b.priority]??9)||String(a.date).localeCompare(b.date)):String(b.date).localeCompare(a.date)));
+  list.sort((a,b)=>String(a.date||"9999").localeCompare(String(b.date||"9999")));   /* date order, oldest first */
   const card=x=>{ const bud=typeof x.budget==="number"?rs(x.budget):(x.budget?esc(x.budget):"");
     return `<article class="post"><div class="meta"><b>${esc(x.topic)}</b>${x.priority?`<span class="pill ${x.priority==="P0"?"pending":x.priority==="P1"?"partial":""}">${esc(x.priority)}</span>`:""}<span class="pill ${STATUS_CLS[String(x.status).toLowerCase()]||""}">${esc(x.status)}</span></div>
       ${x.desc?`<p>${esc(x.desc)}</p>`:""}
