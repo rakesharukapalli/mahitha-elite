@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.0";
+const APP_VERSION="v24.1";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1375,8 +1375,8 @@ function renderFundBody(){
     </div>
     <div class="reqamt" style="margin-top:12px">Closing balance ${rs(st.closing)}</div></div>
   ${st.latest&&canEdit()?`<div class="card adminblock"><div class="section-head"><h3>Enter data · ${esc(st.label)}</h3><div class="count">saved to your Sheet</div></div>
-    <div class="stack" style="margin-top:0"><button class="btn" id="xAdd">+ Add expense</button><button class="btn ghost" id="xCash">Cash received: ${rs(st.cash)}</button><button class="btn ghost" id="xProj">Projection for ${esc((st.proj||{}).forMonth||"next month")}</button><button class="btn ghost" id="xNext">Start ${esc(fMonthLabel(fundData.nextMonth||""))}</button></div>
-    <p class="dueline" style="margin:10px 0 0">The water tanker expense is added automatically from the tanker entries below. Older months can be corrected in the Sheet.</p></div>`:""}
+    <div class="stack" style="margin-top:0"><button class="btn" id="xAdd">+ Add expense</button><button class="btn ghost" id="xCash">Cash received: ${rs(st.cash)}</button><button class="btn ghost" id="xProj">Projection for ${esc((st.proj||{}).forMonth||"next month")}</button><button class="btn green" id="xNext">➕ Start new month (${esc(fMonthLabel(fundData.nextMonth||""))})</button></div>
+    <p class="dueline" style="margin:10px 0 0"><b>New month:</b> tap <b>Start new month</b> → enter cash received → the expenses window opens → then the Projection window opens. You can also open <b>Projection</b> any time with its button. The water tanker expense is added automatically from the tanker entries below.</p></div>`:(canEdit()?`<div class="card adminblock"><p class="dueline" style="margin:0">You are viewing an older month. Choose the latest month in the month selector above to add expenses, start a new month or edit the projection.</p></div>`:"")}
   ${fSec("exp","Expenses · "+esc(st.label),st.expenses.length+" items",`<div class="rows" style="max-height:none">${expRows(st.expenses,st.latest&&canEdit())}</div>`)}
   ${fSec("proj","Projection for "+esc(p.forMonth||"next month"),p.requested?"Requested "+rs(p.requested):"not found",`${st.latest&&canEdit()?`<div class="stack" style="margin-top:0"><button class="btn small tiny ghost" id="xProj2">✎ Edit projection</button></div>`:""}
     ${p.items.length?`<div class="rows" style="max-height:none">${p.items.map(x=>`<div class="row" style="cursor:default"><span class="ow">${esc(x.item)}</span><span class="am">${rs(x.amount)}</span></div>`).join("")}</div>
@@ -1499,6 +1499,7 @@ function tankerCardFull(edit){
   if(!tankData) return "";
   if(tankData.error) return `<div class="card adminblock"><div class="section-head"><h3>Water tankers</h3></div><div class="empty">${esc(tankData.error)}</div></div>`;
   const ms=tankData.months.slice(0,5);
+  ms.forEach(m=>m.entries.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.row||0)-(b.row||0)));
   const dn=e=>tankProofs.filter(r=>String(r.date).slice(0,10)===String(e.date).slice(0,10)).length;
   const trip=(e,mi,ei)=>{ const n=dn(e), b=[];
     if(edit) b.push(`<button class="btn small tiny ghost" data-tedit="${mi}|${ei}" title="Edit" aria-label="Edit">✎</button>`);
@@ -1564,25 +1565,21 @@ async function expenseSheet(opts){
   if(!fundData){ try{ await loadFund(); }catch(e){} }
   if(!fundData||!fundData.statements||!fundData.statements.length) return toast("Fund statement is not loaded yet. Open the Fund page once and try again.",true);
   const st=fundData.statements[0];
-  if(!actData||actData.error){ try{ actData=await apiPost({action:"actionItems"}); }catch(e){ actData={items:[]}; } }
-  const tasks=((actData&&actData.items)||[]).filter(x=>!/cancel/i.test(x.status));
   const done=new Set((st.expenses||[]).map(e=>String(e.item).trim().toLowerCase()));
-  const taskOpts=`<option value="">Not part of a task</option>${tasks.map((t,i)=>`<option value="${i}">${esc(t.topic)}${t.budget?" · budget "+(typeof t.budget==="number"?rs(t.budget):esc(t.budget)):""}</option>`).join("")}<option value="new">➕ New task…</option>`;
-  const stdRows=STD_EXP.map((x,i)=>{ const d=done.has(x[0].toLowerCase()); return `<div class="xrow"><input type="checkbox" class="xc" id="xc${i}" ${d||x[1]===""?"":"checked"} ${d?"disabled":""}><label for="xc${i}">${esc(x[0])}${d?' <em>✓ already entered</em>':""}</label><input type="number" class="xa" id="xa${i}" inputmode="decimal" value="${d?"":x[1]}" placeholder="₹" ${d?"disabled":""}></div>`; }).join("");
+  const stdRows=STD_EXP.map((x,i)=>{ const d=done.has(x[0].toLowerCase()); return `<div class="xrow"><input type="checkbox" class="xc" id="xc${i}" ${d||x[1]===""?"":"checked"}><label for="xc${i}">${esc(x[0])}${d?' <em>✓ entered this month (tick to add again)</em>':""}</label><input type="number" class="xa" id="xa${i}" inputmode="decimal" value="${x[1]}" placeholder="₹"></div>`; }).join("");
   let oc=0;
-  const otherRow=()=>{ const k=oc++; return `<div class="xother" data-k="${k}"><div class="two"><div class="field"><label>What for</label><input class="oi" maxlength="80" autocomplete="off" placeholder="e.g. Motor repair"></div><div class="field"><label>Amount (₹)</label><input class="oa" type="number" inputmode="decimal"></div></div><div class="field"><label>Task</label><select class="ot">${taskOpts}</select></div><div class="onew" hidden><div class="two"><div class="field"><label>New task name</label><input class="onn" maxlength="120"></div><div class="field"><label>Task budget (₹)</label><input class="onb" type="number" inputmode="decimal"></div></div></div></div>`; };
+  const otherRow=()=>{ const k=oc++; return `<div class="xother" data-k="${k}"><div class="two"><div class="field"><label>What for</label><input class="oi" maxlength="80" autocomplete="off" placeholder="e.g. Motor repair"></div><div class="field"><label>Amount (₹)</label><input class="oa" type="number" inputmode="decimal"></div></div><button class="btn small ghost otk" type="button" aria-pressed="false">☐ Also save as a task</button><div class="onew" hidden><div class="field"><label>Task budget (₹, optional – blank = this amount)</label><input class="onb" type="number" inputmode="decimal"></div></div></div>`; };
   openModal({title:"Add expenses",sub:"Month: "+esc(st.label)+". Tick what was paid and check the amounts. Water tanker cost is added automatically from the tanker entries.",
     body:`<div class="field"><label for="xDate">Date</label><input type="date" id="xDate" value="${todayISO()}"></div><div id="xStd">${stdRows}</div><div class="moregroup" style="margin:12px 0 4px">One-time / other expenses</div><div id="xOth"></div><button class="btn small ghost" id="xOAdd" type="button">+ Add another line</button>${pickerHTML("xP","Bill / screenshot (optional, saved with the first line)")}`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save",onClick:async close=>{
       const date=$("xDate").value; if(!date) throw new Error("Choose the date");
       const items=[];
-      STD_EXP.forEach((x,i)=>{ const c=$("xc"+i); if(!c||c.disabled||!c.checked) return; const a=parseFloat($("xa"+i).value); if(!(a>0)) throw new Error("Enter the amount for "+x[0]); items.push({date,item:x[0],amount:a}); });
+      STD_EXP.forEach((x,i)=>{ const c=$("xc"+i); if(!c||!c.checked) return; const a=parseFloat($("xa"+i).value); if(!(a>0)) throw new Error("Enter the amount for "+x[0]); items.push({date,item:x[0],amount:a}); });
       document.querySelectorAll("#xOth .xother").forEach(r=>{
         const it=r.querySelector(".oi").value.trim(), a=parseFloat(r.querySelector(".oa").value);
         if(!it&&!(a>0)) return; if(!it) throw new Error("Write what the money was for"); if(!(a>0)) throw new Error("Enter the amount for "+it);
-        const o={date,item:it,amount:a}, tv=r.querySelector(".ot").value;
-        if(tv==="new"){ const nn=r.querySelector(".onn").value.trim()||it; o.newTask={topic:nn,budget:r.querySelector(".onb").value,desc:"Created from expense: "+it}; }
-        else if(tv!==""){ const t=tasks[Number(tv)]; if(t) o.task={topic:t.topic,date:t.date}; }
+        const o={date,item:it,amount:a};
+        if(r.querySelector(".otk").getAttribute("aria-pressed")==="true") o.newTask={topic:it,budget:r.querySelector(".onb").value||a,desc:"Created from expense: "+it};
         items.push(o);
       });
       if(!items.length) throw new Error("Tick at least one item or add a line");
@@ -1597,8 +1594,8 @@ async function expenseSheet(opts){
   const oth=$("xOth");
   const addO=()=>{ oth.insertAdjacentHTML("beforeend",otherRow()); };
   addO(); $("xOAdd").onclick=addO;
-  oth.addEventListener("change",e=>{ const s=e.target.closest(".ot"); if(!s) return; const n=s.closest(".xother").querySelector(".onew"); n.hidden=s.value!=="new"; if(!n.hidden){ const nn=n.querySelector(".onn"); if(!nn.value) nn.value=s.closest(".xother").querySelector(".oi").value; } });
-  $("xStd").addEventListener("input",e=>{ const a=e.target.closest(".xa"); if(!a) return; const c=a.parentNode.querySelector(".xc"); if(c&&!c.disabled) c.checked=Number(a.value)>0; });
+  oth.addEventListener("click",e=>{ const b=e.target.closest(".otk"); if(!b) return; const on=b.getAttribute("aria-pressed")!=="true"; b.setAttribute("aria-pressed",on?"true":"false"); b.textContent=(on?"☑":"☐")+" Also save as a task"; b.closest(".xother").querySelector(".onew").hidden=!on; });
+  $("xStd").addEventListener("input",e=>{ const a=e.target.closest(".xa"); if(!a) return; const c=a.parentNode.querySelector(".xc"); if(c) c.checked=Number(a.value)>0; });
 }
 function projModal(st){
   const p=st.proj||{items:[]}, have=(p.items||[]).length>0;
