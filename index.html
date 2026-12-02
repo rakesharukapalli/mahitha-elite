@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.4";
+const APP_VERSION="v24.2";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1150,9 +1150,9 @@ function renderRecords(){
   const card=r=>{
     const own=r.kind==="claim";
     const head=own?`Flat ${esc(r.flat)}${r.owner?" · "+esc(r.owner):""}`:esc(r.title);
-    const meta=own?`Paid ${r.amount?rs(r.amount):""} on ${fmtDate(r.date)}${r.ref?" · Ref "+esc(r.ref):""}${r.pending?" · waiting for approval":""}${r.by?" · recorded by "+esc(r.by):""}${r.note?"<br>"+esc(r.note):""}`:`${esc(CAT_LABEL[r.category]||r.category)} · ${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}${r.by&&r.by!=="Drive folder"?" · by "+esc(r.by):""}${r.task?" · 📌 "+esc(r.task):""}`;
+    const meta=own?`Paid ${r.amount?rs(r.amount):""} on ${fmtDate(r.date)}${r.ref?" · Ref "+esc(r.ref):""}${r.pending?" · waiting for approval":""}${r.by?" · recorded by "+esc(r.by):""}${r.note?"<br>"+esc(r.note):""}`:`${esc(CAT_LABEL[r.category]||r.category)} · ${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}${r.by&&r.by!=="Drive folder"?" · by "+esc(r.by):""}`;
     return `<div class="rec"><div class="t"><span>${head}</span><span>${!own&&r.amount?rs(r.amount):""}</span></div><div class="m">${meta}</div>
-    <div class="stack acts" style="margin-top:0"><button class="btn small tiny ghost" data-rview="${esc(r.id)}">📎 View</button>${canEdit()?`<button class="btn small tiny ghost" data-redit="${esc(r.id)}">✎ Edit</button><button class="btn small tiny ghost danger" data-rdel="${esc(r.id)}">🗑 Delete</button>${!own&&r.category!=="owner"?`<button class="btn small tiny ghost" data-rtask="${esc(r.id)}">📌 Task${r.task?" ✓":""}</button>`:""}`:""}</div></div>`;
+    <div class="stack acts" style="margin-top:0"><button class="btn small tiny ghost" data-rview="${esc(r.id)}">📎 View</button>${canEdit()?`<button class="btn small tiny ghost" data-redit="${esc(r.id)}">✎ Edit</button><button class="btn small tiny ghost danger" data-rdel="${esc(r.id)}">🗑 Delete</button>`:""}</div></div>`;
   };
   el.innerHTML=adminSwitch("records")+`<div class="section-head"><h3>Expenses &amp; bills</h3></div>
   <p class="dueline" style="margin:-6px 0 12px">Owner maintenance payments, water tanker bills and development activities. Everything is kept here by month and also saved in Google Drive.</p>
@@ -1170,7 +1170,6 @@ function renderRecords(){
   el.querySelectorAll("[data-rdel]").forEach(b=>b.onclick=()=>{ const r=recD.records.find(x=>x.id===b.dataset.rdel); if(!r) return;
     if(r.kind==="claim") return confirmModal("Delete this screenshot?","Only the screenshot is removed (also from your Google Drive folder). The payment and the flat's dues stay as they are.","Delete screenshot",async()=>{ await apiPost({action:"deleteProof",id:r.id}); toast("Screenshot deleted."); loadRecords(); });
     confirmModal("Delete this record?","The photos are removed from your Google Drive folder too.","Delete",async()=>{ await apiPost({action:"deleteRecord",id:r.id}); toast("Deleted."); loadRecords(); }); });
-  el.querySelectorAll("[data-rtask]").forEach(b=>b.onclick=()=>{ const r=recD.records.find(x=>x.id===b.dataset.rtask); if(r) expenseTaskModal({item:r.title,amount:r.amount,date:r.date,task:r.task||""},r.month,r); });
   el.querySelectorAll("[data-redit]").forEach(b=>b.onclick=()=>{ const r=recD.records.find(x=>x.id===b.dataset.redit); if(r) editRecModal(r); });
 }
 
@@ -1403,7 +1402,8 @@ function renderWorks(){
   const cnt={open:all.filter(x=>/^open/i.test(x.status)).length, prog:all.filter(x=>/^in progress/i.test(x.status)).length, done:all.filter(isDone).length};
   let list=all.slice();
   if(actFilter==="active") list=list.filter(isOpenish); else if(actFilter==="done") list=list.filter(isDone);
-  list.sort((a,b)=>String(a.date||"9999").localeCompare(String(b.date||"9999")));   /* date order, oldest first */
+  const rank=x=>/^in progress/i.test(x.status)?0:isOpenish(x)?1:2;
+  list.sort((a,b)=>rank(a)-rank(b)||(rank(a)<2?((PRI_ORDER[a.priority]??9)-(PRI_ORDER[b.priority]??9)||String(a.date).localeCompare(b.date)):String(b.date).localeCompare(a.date)));
   const card=x=>{ const bud=typeof x.budget==="number"?rs(x.budget):(x.budget?esc(x.budget):"");
     return `<article class="post"><div class="meta"><b>${esc(x.topic)}</b>${x.priority?`<span class="pill ${x.priority==="P0"?"pending":x.priority==="P1"?"partial":""}">${esc(x.priority)}</span>`:""}<span class="pill ${STATUS_CLS[String(x.status).toLowerCase()]||""}">${esc(x.status)}</span></div>
       ${x.desc?`<p>${esc(x.desc)}</p>`:""}
@@ -1599,17 +1599,16 @@ async function expenseSheet(opts){
   oth.addEventListener("click",e=>{ const b=e.target.closest(".otk"); if(!b) return; const on=b.getAttribute("aria-pressed")!=="true"; b.setAttribute("aria-pressed",on?"true":"false"); b.textContent=(on?"☑":"☐")+" Also save as a task"; b.closest(".xother").querySelector(".onew").hidden=!on; });
   $("xStd").addEventListener("input",e=>{ const a=e.target.closest(".xa"); if(!a) return; const c=a.parentNode.querySelector(".xc"); if(c) c.checked=Number(a.value)>0; });
 }
-async function expenseTaskModal(x,month,rec){
-  const send=async extra=>{ if(rec){ await apiPost(Object.assign({action:"recordToTask",id:rec.id},extra)); actData=null; loadRecords(); } else { fundApply(await apiPost(Object.assign({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount},extra))); actData=null; } };
+async function expenseTaskModal(x,month){
   if(!actData||actData.error){ try{ actData=await apiPost({action:"actionItems"}); }catch(e){ actData={items:[]}; } }
   const names=[...new Set(((actData&&actData.items)||[]).map(t=>t.topic))];
   openModal({title:"Add to a task",sub:esc(x.item)+" · "+rs(x.amount)+" · "+fmtDate(x.date)+(x.task?"<br>Now in task: <b>"+esc(x.task)+"</b>":""),
     body:`<div class="field"><label for="etName">Task name</label><input id="etName" list="etList" maxlength="120" autocomplete="off" value="${esc(x.task||x.item)}"><datalist id="etList">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>
     <p class="dueline" style="margin:-4px 0 10px">${x.task?"Change the name to rename this task. Type the name of another task to move this expense there.":"Use the same name for several expenses to put them in one task (e.g. Lift repair)."}</p>
     <div class="two"><div class="field"><label for="etStat">Status</label><select id="etStat">${["Completed","In Progress","Open","On Hold"].map(v=>`<option>${v}</option>`).join("")}</select></div><div class="field"><label for="etBud">Budget ₹ (new task, optional)</label><input id="etBud" type="number" inputmode="decimal"></div></div>`,
-    actions:[{label:"Cancel",cls:"ghost",cancel:true}].concat(x.task?[{label:"Remove from task",cls:"ghost",onClick:async close=>{ await send({remove:true}); close(); toast("Removed from the task."); }}]:[]).concat([{label:"Save",onClick:async close=>{
+    actions:[{label:"Cancel",cls:"ghost",cancel:true}].concat(x.task?[{label:"Remove from task",cls:"ghost",onClick:async close=>{ fundApply(await apiPost({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount,remove:true})); actData=null; close(); toast("Removed from the task."); }}]:[]).concat([{label:"Save",onClick:async close=>{
       const t=$("etName").value.trim(); if(!t) throw new Error("Write the task name");
-      await send({task:t,status:$("etStat").value,budget:$("etBud").value,oldTask:x.task||""}); close(); toast("Saved in task: "+t);
+      fundApply(await apiPost({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount,task:t,status:$("etStat").value,budget:$("etBud").value,oldTask:x.task||""})); actData=null; close(); toast("Saved in task: "+t);
     }}])});
 }
 function projModal(st){
