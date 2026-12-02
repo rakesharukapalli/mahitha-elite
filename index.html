@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.1";
+const APP_VERSION="v24.2";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1231,11 +1231,13 @@ async function loadFund(){
 }
 function fMonthLabel(k){ const [y,m]=k.split("-").map(Number); return new Date(y,m-1,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"}); }
 let expCur=[];
-function expRows(list,edit){ expCur=list; return list.map((x,i)=>{ const auto=/water\s*tanker\s*utili/i.test(x.item), b=[];
+let expCurMonth="";
+function expRows(list,edit,month){ expCur=list; expCurMonth=month||""; const tk=!!month&&canEdit(); return list.map((x,i)=>{ const auto=/water\s*tanker\s*utili/i.test(x.item), b=[];
+  if(tk&&!auto) b.push(`<button class="btn small tiny ghost" data-xtask="${i}" title="Add to task" aria-label="Add to task">📌${x.task?" ✓":""}</button>`);
   if(edit&&!auto) b.push(`<button class="btn small tiny ghost" data-xedit="${i}" title="Edit" aria-label="Edit">✎</button>`);
   if(x.proofs||edit) b.push(`<button class="btn small tiny ghost" data-xatt="${i}" data-xadd="${edit?1:0}" title="Bills and proofs" aria-label="Bills and proofs">📎${x.proofs?" "+x.proofs:""}</button>`);
   if(edit&&!auto) b.push(`<button class="btn small tiny ghost danger" data-xdel="${x.row}|${esc(x.date)}|${esc(x.item)}" title="Delete" aria-label="Delete">🗑</button>`);
-  return `<div class="row" style="cursor:default"><span class="ow">${esc(x.item)}<em>${x.date?fmtDate(x.date):""}</em>${b.length?`<span class="ibs">${b.join("")}</span>`:""}</span><span class="am">${rs(x.amount)}</span></div>`; }).join(""); }
+  return `<div class="row" style="cursor:default"><span class="ow">${esc(x.item)}<em>${x.date?fmtDate(x.date):""}${x.task?" · 📌 "+esc(x.task):""}</em>${b.length?`<span class="ibs">${b.join("")}</span>`:""}</span><span class="am">${rs(x.amount)}</span></div>`; }).join(""); }
 function attachModal({title,n,canAdd,onView,onAdd}){
   if(!canAdd){ if(n) onView(); return; }
   openModal({title:title,sub:n?n+" bill(s) or proof(s) saved.":"No bills or proofs saved yet.",body:"",actions:[{label:"Close",cls:"ghost",cancel:true}].concat(n?[{label:"View ("+n+")",cls:"ghost",onClick:async close=>{ close(); onView(); }}]:[]).concat([{label:"+ Add",onClick:async close=>{ close(); onAdd(); }}])});
@@ -1377,7 +1379,7 @@ function renderFundBody(){
   ${st.latest&&canEdit()?`<div class="card adminblock"><div class="section-head"><h3>Enter data · ${esc(st.label)}</h3><div class="count">saved to your Sheet</div></div>
     <div class="stack" style="margin-top:0"><button class="btn" id="xAdd">+ Add expense</button><button class="btn ghost" id="xCash">Cash received: ${rs(st.cash)}</button><button class="btn ghost" id="xProj">Projection for ${esc((st.proj||{}).forMonth||"next month")}</button><button class="btn green" id="xNext">➕ Start new month (${esc(fMonthLabel(fundData.nextMonth||""))})</button></div>
     <p class="dueline" style="margin:10px 0 0"><b>New month:</b> tap <b>Start new month</b> → enter cash received → the expenses window opens → then the Projection window opens. You can also open <b>Projection</b> any time with its button. The water tanker expense is added automatically from the tanker entries below.</p></div>`:(canEdit()?`<div class="card adminblock"><p class="dueline" style="margin:0">You are viewing an older month. Choose the latest month in the month selector above to add expenses, start a new month or edit the projection.</p></div>`:"")}
-  ${fSec("exp","Expenses · "+esc(st.label),st.expenses.length+" items",`<div class="rows" style="max-height:none">${expRows(st.expenses,st.latest&&canEdit())}</div>`)}
+  ${fSec("exp","Expenses · "+esc(st.label),st.expenses.length+" items",`<div class="rows" style="max-height:none">${expRows(st.expenses,st.latest&&canEdit(),st.month)}</div>`)}
   ${fSec("proj","Projection for "+esc(p.forMonth||"next month"),p.requested?"Requested "+rs(p.requested):"not found",`${st.latest&&canEdit()?`<div class="stack" style="margin-top:0"><button class="btn small tiny ghost" id="xProj2">✎ Edit projection</button></div>`:""}
     ${p.items.length?`<div class="rows" style="max-height:none">${p.items.map(x=>`<div class="row" style="cursor:default"><span class="ow">${esc(x.item)}</span><span class="am">${rs(x.amount)}</span></div>`).join("")}</div>
     <div class="tablewrap" style="margin-top:10px"><table><tbody><tr><td>Expected expenses</td><td class="num">${rs(p.expected)}</td></tr><tr><td>Less: closing balance / adjustment</td><td class="num">${p.adjust<0?"−":"+"}${rs(Math.abs(p.adjust))}</td></tr><tr><td><b>Fund required</b> (before rounding)</td><td class="num"><b>${rs(p.expected+p.adjust)}</b></td></tr><tr><td><b>Amount requested</b> (your sheet)</td><td class="num"><b>${rs(p.requested)}</b></td></tr></tbody></table></div>`:'<div class="empty">No projection beside this month in the sheet.</div>'}`)}
@@ -1596,6 +1598,18 @@ async function expenseSheet(opts){
   addO(); $("xOAdd").onclick=addO;
   oth.addEventListener("click",e=>{ const b=e.target.closest(".otk"); if(!b) return; const on=b.getAttribute("aria-pressed")!=="true"; b.setAttribute("aria-pressed",on?"true":"false"); b.textContent=(on?"☑":"☐")+" Also save as a task"; b.closest(".xother").querySelector(".onew").hidden=!on; });
   $("xStd").addEventListener("input",e=>{ const a=e.target.closest(".xa"); if(!a) return; const c=a.parentNode.querySelector(".xc"); if(c) c.checked=Number(a.value)>0; });
+}
+async function expenseTaskModal(x,month){
+  if(!actData||actData.error){ try{ actData=await apiPost({action:"actionItems"}); }catch(e){ actData={items:[]}; } }
+  const names=[...new Set(((actData&&actData.items)||[]).map(t=>t.topic))];
+  openModal({title:"Add to a task",sub:esc(x.item)+" · "+rs(x.amount)+" · "+fmtDate(x.date)+(x.task?"<br>Now in task: <b>"+esc(x.task)+"</b>":""),
+    body:`<div class="field"><label for="etName">Task name</label><input id="etName" list="etList" maxlength="120" autocomplete="off" value="${esc(x.task||x.item)}"><datalist id="etList">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>
+    <p class="dueline" style="margin:-4px 0 10px">${x.task?"Change the name to rename this task. Type the name of another task to move this expense there.":"Use the same name for several expenses to put them in one task (e.g. Lift repair)."}</p>
+    <div class="two"><div class="field"><label for="etStat">Status</label><select id="etStat">${["Completed","In Progress","Open","On Hold"].map(v=>`<option>${v}</option>`).join("")}</select></div><div class="field"><label for="etBud">Budget ₹ (new task, optional)</label><input id="etBud" type="number" inputmode="decimal"></div></div>`,
+    actions:[{label:"Cancel",cls:"ghost",cancel:true}].concat(x.task?[{label:"Remove from task",cls:"ghost",onClick:async close=>{ fundApply(await apiPost({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount,remove:true})); actData=null; close(); toast("Removed from the task."); }}]:[]).concat([{label:"Save",onClick:async close=>{
+      const t=$("etName").value.trim(); if(!t) throw new Error("Write the task name");
+      fundApply(await apiPost({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount,task:t,status:$("etStat").value,budget:$("etBud").value,oldTask:x.task||""})); actData=null; close(); toast("Saved in task: "+t);
+    }}])});
 }
 function projModal(st){
   const p=st.proj||{items:[]}, have=(p.items||[]).length>0;
@@ -1906,6 +1920,7 @@ document.addEventListener("click",async e=>{
     return rejectModal(cl.dataset.id); }
   const sh = e.target.closest("[data-shot]"); if(sh){ e.preventDefault(); return shotModal(sh.dataset.shot); }
   const xa = e.target.closest("[data-xatt]"); if(xa){ const x=expCur[Number(xa.dataset.xatt)]; if(x) return attachModal({title:x.item,n:x.proofs||0,canAdd:xa.dataset.xadd==="1",onView:()=>openProofsByKey(x.key,x.item),onAdd:()=>proofModal({key:x.key,title:x.item,amount:x.amount,date:x.date,category:/water\s*tanker\s*utili/i.test(x.item)?"tanker":"repair"},()=>loadFund())}); }
+  const xk = e.target.closest("[data-xtask]"); if(xk){ const x=expCur[Number(xk.dataset.xtask)]; if(x) return expenseTaskModal(x,expCurMonth); }
   const xe = e.target.closest("[data-xedit]"); if(xe){ const x=expCur[Number(xe.dataset.xedit)]; if(x) return editExpenseModal(x); }
   const ep = e.target.closest("[data-editpay]"); if(ep) return editPaymentModal(ep.dataset.editpay);
 });
