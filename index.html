@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.2";
+const APP_VERSION="v24.6";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1150,9 +1150,9 @@ function renderRecords(){
   const card=r=>{
     const own=r.kind==="claim";
     const head=own?`Flat ${esc(r.flat)}${r.owner?" · "+esc(r.owner):""}`:esc(r.title);
-    const meta=own?`Paid ${r.amount?rs(r.amount):""} on ${fmtDate(r.date)}${r.ref?" · Ref "+esc(r.ref):""}${r.pending?" · waiting for approval":""}${r.by?" · recorded by "+esc(r.by):""}${r.note?"<br>"+esc(r.note):""}`:`${esc(CAT_LABEL[r.category]||r.category)} · ${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}${r.by&&r.by!=="Drive folder"?" · by "+esc(r.by):""}`;
+    const meta=own?`Paid ${r.amount?rs(r.amount):""} on ${fmtDate(r.date)}${r.ref?" · Ref "+esc(r.ref):""}${r.pending?" · waiting for approval":""}${r.by?" · recorded by "+esc(r.by):""}${r.note?"<br>"+esc(r.note):""}`:`${esc(CAT_LABEL[r.category]||r.category)} · ${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}${r.by&&r.by!=="Drive folder"?" · by "+esc(r.by):""}${r.task?" · 📌 "+esc(r.task):""}`;
     return `<div class="rec"><div class="t"><span>${head}</span><span>${!own&&r.amount?rs(r.amount):""}</span></div><div class="m">${meta}</div>
-    <div class="stack acts" style="margin-top:0"><button class="btn small tiny ghost" data-rview="${esc(r.id)}">📎 View</button>${canEdit()?`<button class="btn small tiny ghost" data-redit="${esc(r.id)}">✎ Edit</button><button class="btn small tiny ghost danger" data-rdel="${esc(r.id)}">🗑 Delete</button>`:""}</div></div>`;
+    <div class="stack acts" style="margin-top:0"><button class="btn small tiny ghost" data-rview="${esc(r.id)}">📎 View</button>${canEdit()?`<button class="btn small tiny ghost" data-redit="${esc(r.id)}">✎ Edit</button><button class="btn small tiny ghost danger" data-rdel="${esc(r.id)}">🗑 Delete</button>${!own&&r.category!=="owner"?`<button class="btn small tiny ghost" data-rtask="${esc(r.id)}">📌 Task${r.task?" ✓":""}</button>`:""}`:""}</div></div>`;
   };
   el.innerHTML=adminSwitch("records")+`<div class="section-head"><h3>Expenses &amp; bills</h3></div>
   <p class="dueline" style="margin:-6px 0 12px">Owner maintenance payments, water tanker bills and development activities. Everything is kept here by month and also saved in Google Drive.</p>
@@ -1170,6 +1170,7 @@ function renderRecords(){
   el.querySelectorAll("[data-rdel]").forEach(b=>b.onclick=()=>{ const r=recD.records.find(x=>x.id===b.dataset.rdel); if(!r) return;
     if(r.kind==="claim") return confirmModal("Delete this screenshot?","Only the screenshot is removed (also from your Google Drive folder). The payment and the flat's dues stay as they are.","Delete screenshot",async()=>{ await apiPost({action:"deleteProof",id:r.id}); toast("Screenshot deleted."); loadRecords(); });
     confirmModal("Delete this record?","The photos are removed from your Google Drive folder too.","Delete",async()=>{ await apiPost({action:"deleteRecord",id:r.id}); toast("Deleted."); loadRecords(); }); });
+  el.querySelectorAll("[data-rtask]").forEach(b=>b.onclick=()=>{ const r=recD.records.find(x=>x.id===b.dataset.rtask); if(r) expenseTaskModal({item:r.title,amount:r.amount,date:r.date,task:r.task||""},r.month,r); });
   el.querySelectorAll("[data-redit]").forEach(b=>b.onclick=()=>{ const r=recD.records.find(x=>x.id===b.dataset.redit); if(r) editRecModal(r); });
 }
 
@@ -1402,8 +1403,7 @@ function renderWorks(){
   const cnt={open:all.filter(x=>/^open/i.test(x.status)).length, prog:all.filter(x=>/^in progress/i.test(x.status)).length, done:all.filter(isDone).length};
   let list=all.slice();
   if(actFilter==="active") list=list.filter(isOpenish); else if(actFilter==="done") list=list.filter(isDone);
-  const rank=x=>/^in progress/i.test(x.status)?0:isOpenish(x)?1:2;
-  list.sort((a,b)=>rank(a)-rank(b)||(rank(a)<2?((PRI_ORDER[a.priority]??9)-(PRI_ORDER[b.priority]??9)||String(a.date).localeCompare(b.date)):String(b.date).localeCompare(a.date)));
+  list.sort((a,b)=>String(a.date||"9999").localeCompare(String(b.date||"9999")));   /* date order, oldest first */
   const card=x=>{ const bud=typeof x.budget==="number"?rs(x.budget):(x.budget?esc(x.budget):"");
     return `<article class="post"><div class="meta"><b>${esc(x.topic)}</b>${x.priority?`<span class="pill ${x.priority==="P0"?"pending":x.priority==="P1"?"partial":""}">${esc(x.priority)}</span>`:""}<span class="pill ${STATUS_CLS[String(x.status).toLowerCase()]||""}">${esc(x.status)}</span></div>
       ${x.desc?`<p>${esc(x.desc)}</p>`:""}
@@ -1495,7 +1495,7 @@ function renderWM(){ if(view==="works") renderWorks(); else if(view==="meet") re
 function tankerCard(){ return tankerCardFull(canEdit()); }
 let fundOpen={exp:true,tank:false,proj:false,pva:false,col:false};
 function fSec(id,title,count,body){ return `<details class="card adminblock fsec" data-sec="${id}" ${fundOpen[id]?"open":""}><summary class="section-head"><h3>${title}</h3><div class="count">${count}</div></summary>${body}</details>`; }
-function tripKind(e){ return /^commercial/i.test(e.token)?"Commercial":"HMWSSB"; }
+function tripKind(e){ return (/^commercial/i.test(e.token)||Number(e.cost)>1000)?"Commercial":"HMWSSB"; }   /* HMWSSB costs Rs 1,000 + bata; above 1,000 is a private commercial tanker */
 function tripNo(e){ const m=String(e.token).match(/\(([^)]+)\)/); return m?m[1]:""; }
 function tankerCardFull(edit){
   if(!tankData) return "";
@@ -1522,11 +1522,15 @@ function tankerModal(mi,ei){
   let getTP=()=>[];
   openModal({title:e?"Edit tanker":"Add tanker",sub:e?"Saved in your \"water Tanker\" tab. The date must stay in the same month.":"Saved in your \"water Tanker\" tab.",
     body:`<div class="two"><div class="field"><label for="tDate">Date</label><input type="date" id="tDate" value="${e?esc(String(e.date).slice(0,10)):todayISO()}"></div><div class="field"><label for="tKind">Type</label><select id="tKind"><option value="HMWSSB" ${kind==="HMWSSB"?"selected":""}>GHMC / HMWSSB</option><option value="Commercial" ${kind==="Commercial"?"selected":""}>Private / Commercial</option></select></div></div>
-    <div class="two"><div class="field"><label for="tNo">Token / vehicle no (optional)</label><input id="tNo" maxlength="12" inputmode="text" value="${e?esc(tripNo(e)):""}"></div><div class="field"><label for="tCost">Cost ₹</label><input type="number" id="tCost" value="${e?e.cost:(last.cost||(kind==="Commercial"?1400:1000))}" inputmode="decimal"></div></div>
+    <div class="two"><div class="field"><label for="tNo">Token / vehicle no (optional)</label><input id="tNo" maxlength="12" inputmode="text" value="${e?esc(tripNo(e)):""}"></div><div class="field"><label for="tCost">Cost ₹</label><input type="number" id="tCost" value="${e?e.cost:(kind==="Commercial"?"":(last.kind==="HMWSSB"&&last.cost?last.cost:1000))}" placeholder="${kind==="Commercial"?"vendor price":""}" inputmode="decimal"></div></div>
     <div class="field"><label for="tBata">Driver bata ₹</label><input type="number" id="tBata" value="${e?e.bata:(last.bata!=null?last.bata:100)}" inputmode="decimal"></div>
     ${e?"":pickerHTML("tP","Payment screenshot / water bill (optional)")+`<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0"><input type="checkbox" id="tShare" ${localStorage.getItem("tk_share")==="0"?"":"checked"}> Share these photos on the WhatsApp group after saving</label>`}`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:e?"Save":"+ Add tanker",onClick:async close=>{
       if(!$("tDate").value) throw new Error("Choose the date");
+      const cst=parseFloat($("tCost").value)||0;
+      if(!(cst>0)) throw new Error("Enter the tanker cost");
+      if($("tKind").value==="HMWSSB"&&cst>1000) throw new Error("A GHMC / HMWSSB tanker costs ₹1,000 (plus driver bata). A higher price means a Private / Commercial tanker. Please change the Type.");
+      if($("tKind").value==="Commercial"&&cst<=1000) throw new Error("A Private / Commercial tanker always costs more than ₹1,000. Check the price, or change the Type to GHMC / HMWSSB.");
       const body={kind:$("tKind").value,tokenNo:$("tNo").value,cost:$("tCost").value,bata:$("tBata").value};
       if(e){ tankData=await apiPost(Object.assign({action:"editTanker",month:m.month,row:e.row,date:e.date,newDate:$("tDate").value},body)); try{ fundData=await apiPost({action:"fundStatement"}); }catch(x){} close(); renderFund(); toast("Tanker updated."); return; }
       const ph=getTP(), tdate=$("tDate").value, ttitle="Tanker "+($("tNo").value||$("tKind").value), tamt=(parseFloat($("tCost").value)||0)+(parseFloat($("tBata").value)||0);
@@ -1538,7 +1542,7 @@ function tankerModal(mi,ei){
       const kl=body.kind==="Commercial"?"Commercial tanker":"GHMC / HMWSSB tanker", cap=`💧 *Water tanker* · ${fmtDate(tdate)}\n${kl}${body.tokenNo?" · "+body.tokenNo:""}\nWater ${rs(parseFloat(body.cost)||0)} + driver bata ${rs(parseFloat(body.bata)||0)} = *${rs(tamt)}*\nPaid. Payment screenshot and water bill attached.\n\n- ${data.config.association}`;
       close(); toast(tn); renderFund(); if(doShare) shareFilesModal(ph,cap,"Share tanker bill");
     }}]});
-  if(!e){ getTP=pickerBind("tP",2); $("tKind").onchange=()=>{ $("tCost").value=$("tKind").value==="Commercial"?1400:1000; }; }
+  if(!e){ getTP=pickerBind("tP",2); $("tKind").onchange=()=>{ const c=$("tKind").value==="Commercial"; $("tCost").value=c?"":1000; $("tCost").placeholder=c?"vendor price":""; if(c) $("tCost").focus(); }; }
 }
 function bindTanker(){
   document.querySelectorAll("[data-tprm]").forEach(b=>b.onclick=()=>{ const l=tankProofs.filter(r=>String(r.month)===b.dataset.tprm); if(l.length) proofGallery(l,"Tanker bills · "+fMonthLabel(b.dataset.tprm)); });
@@ -1599,16 +1603,17 @@ async function expenseSheet(opts){
   oth.addEventListener("click",e=>{ const b=e.target.closest(".otk"); if(!b) return; const on=b.getAttribute("aria-pressed")!=="true"; b.setAttribute("aria-pressed",on?"true":"false"); b.textContent=(on?"☑":"☐")+" Also save as a task"; b.closest(".xother").querySelector(".onew").hidden=!on; });
   $("xStd").addEventListener("input",e=>{ const a=e.target.closest(".xa"); if(!a) return; const c=a.parentNode.querySelector(".xc"); if(c) c.checked=Number(a.value)>0; });
 }
-async function expenseTaskModal(x,month){
+async function expenseTaskModal(x,month,rec){
+  const send=async extra=>{ if(rec){ await apiPost(Object.assign({action:"recordToTask",id:rec.id},extra)); actData=null; loadRecords(); } else { fundApply(await apiPost(Object.assign({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount},extra))); actData=null; } };
   if(!actData||actData.error){ try{ actData=await apiPost({action:"actionItems"}); }catch(e){ actData={items:[]}; } }
   const names=[...new Set(((actData&&actData.items)||[]).map(t=>t.topic))];
   openModal({title:"Add to a task",sub:esc(x.item)+" · "+rs(x.amount)+" · "+fmtDate(x.date)+(x.task?"<br>Now in task: <b>"+esc(x.task)+"</b>":""),
     body:`<div class="field"><label for="etName">Task name</label><input id="etName" list="etList" maxlength="120" autocomplete="off" value="${esc(x.task||x.item)}"><datalist id="etList">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>
     <p class="dueline" style="margin:-4px 0 10px">${x.task?"Change the name to rename this task. Type the name of another task to move this expense there.":"Use the same name for several expenses to put them in one task (e.g. Lift repair)."}</p>
     <div class="two"><div class="field"><label for="etStat">Status</label><select id="etStat">${["Completed","In Progress","Open","On Hold"].map(v=>`<option>${v}</option>`).join("")}</select></div><div class="field"><label for="etBud">Budget ₹ (new task, optional)</label><input id="etBud" type="number" inputmode="decimal"></div></div>`,
-    actions:[{label:"Cancel",cls:"ghost",cancel:true}].concat(x.task?[{label:"Remove from task",cls:"ghost",onClick:async close=>{ fundApply(await apiPost({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount,remove:true})); actData=null; close(); toast("Removed from the task."); }}]:[]).concat([{label:"Save",onClick:async close=>{
+    actions:[{label:"Cancel",cls:"ghost",cancel:true}].concat(x.task?[{label:"Remove from task",cls:"ghost",onClick:async close=>{ await send({remove:true}); close(); toast("Removed from the task."); }}]:[]).concat([{label:"Save",onClick:async close=>{
       const t=$("etName").value.trim(); if(!t) throw new Error("Write the task name");
-      fundApply(await apiPost({action:"expenseToTask",month,date:x.date,item:x.item,amount:x.amount,task:t,status:$("etStat").value,budget:$("etBud").value,oldTask:x.task||""})); actData=null; close(); toast("Saved in task: "+t);
+      await send({task:t,status:$("etStat").value,budget:$("etBud").value,oldTask:x.task||""}); close(); toast("Saved in task: "+t);
     }}])});
 }
 function projModal(st){
