@@ -390,7 +390,7 @@ body.stand>*:not(#visitPage):not(#toast):not(#modalRoot):not(#camOv){display:non
     <div id="quickBar" hidden></div>
     <main class="layout">
       <section class="card flats">
-        <div class="section-head"><h3>Choose Flat</h3><div class="count" id="count"></div></div>
+        <div class="section-head"><h3>Choose Flat</h3><button class="btn small ghost" id="oldDuesBtn" type="button" hidden>Old months</button><div class="count" id="count"></div></div>
         <div id="flatArea"></div>
         <div class="legend"><span><i style="background:var(--green)"></i>Paid</span><span><i style="background:var(--gold)"></i>Part paid</span><span><i style="background:var(--red)"></i>Pending</span><span><b class="admkey sup">★</b>Super admin</span><span><b class="admkey">◆</b>Admin</span></div>
       </section>
@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.8";
+const APP_VERSION="v24.9";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1616,6 +1616,26 @@ async function expenseTaskModal(x,month,rec){
       await send({task:t,status:$("etStat").value,budget:$("etBud").value,oldTask:x.task||""}); close(); toast("Saved in task: "+t);
     }}])});
 }
+/* ---------- admin: dues of any earlier month (read only) ---------- */
+function oldDuesModal(){
+  openModal({title:"Dues of earlier months",sub:"Read only. Pick a month to see every flat's bill, payment and balance.",
+    body:'<div class="field"><label for="odM">Month</label><select id="odM"></select></div><div id="odBody" class="hint">Loading…</div>',
+    actions:[{label:"Close",cls:"ghost",cancel:true}]});
+  const fill=j=>{
+    const R=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+    const sel=$("odM"); sel.innerHTML=j.months.map(m=>`<option value="${m.month}"${m.month===j.month?" selected":""}>${esc(m.label)}</option>`).join("");
+    const billed=j.rows.reduce((s,r)=>s+r.total,0), got=j.rows.reduce((s,r)=>s+r.paid,0), pend=j.rows.filter(r=>r.balance>0).length;
+    const rows=j.rows.slice().sort((a,b)=>b.balance-a.balance||a.flat.localeCompare(b.flat));
+    const c=(t,w,x)=>`<span style="${w?"flex:0 0 "+w+"px;":"flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"}${x||""}">${t}</span>`;
+    $("odBody").innerHTML=`<div style="font-size:13px;margin:6px 0 8px"><b>${esc(j.label)}</b> · billed ${R(billed)} · received ${R(got)} · pending <b style="color:#c53030">${R(billed-got)}</b> · ${j.rows.length-pend} of ${j.rows.length} flats paid</div>`+
+      `<div style="max-height:46vh;overflow:auto;border:1px solid #e3e8f0;border-radius:8px;font-size:11.5px">`+
+      `<div style="display:flex;gap:4px;padding:5px 6px;background:#5b6b86;color:#fff;position:sticky;top:0">${c("Flat",32)}${c("Owner")}${c("Bill",54,"text-align:right")}${c("Paid",54,"text-align:right")}${c("Due",56,"text-align:right")}</div>`+
+      rows.map((r,i)=>`<div style="display:flex;gap:4px;padding:5px 6px;background:${i%2?"#fff":"#f6f8fc"}">${c("<b>"+esc(r.flat)+"</b>",32)}${c(esc(r.owner))}${c(R(r.total),54,"text-align:right")}${c(r.paid?R(r.paid):"–",54,"text-align:right;color:#2f855a")}${c(r.balance>0?R(r.balance):"Paid",56,"text-align:right;font-weight:bold;color:"+(r.balance>0?"#c53030":"#2f855a"))}</div>`).join("")+`</div>`;
+  };
+  const load=async m=>{ $("odBody").textContent="Loading…"; try{ fill(await apiPost({action:"duesMonth",month:m||""})); }catch(e){ $("odBody").textContent=e.message; } };
+  $("odM").onchange=()=>load($("odM").value);
+  load("");
+}
 function projModal(st){
   const p=st.proj||{items:[]}, have=(p.items||[]).length>0;
   const rows=have?p.items.map(x=>[x.item,x.amount]):PROJ_STD;
@@ -1705,7 +1725,7 @@ function renderFooter(){
 }
 function renderAll(){
   const safe = f => { try{ f(); }catch(e){ lastErr=f.name+": "+(e&&e.message||e); console.error(e); const id=f===renderAdmin?"v-admin":f===renderRequests?"v-requests":""; if(id) $(id).innerHTML=`<div class="card adminblock"><div class="section-head"><h3>This page could not be shown</h3></div><p class="dueline" style="color:#c81e45">${esc(lastErr)}</p></div>`; } };
-  safe(renderNav); safe(renderHeader);
+  safe(renderNav); safe(renderHeader); safe(()=>{ const b=$("oldDuesBtn"); if(b){ b.hidden=!isAdmin(); b.onclick=oldDuesModal; } });
   if(data){ safe(()=>renderFlats($("search").value)); }
   [renderResult,renderOverview,renderNotices,renderComplaints,renderAdmin,renderRequests,renderMore,renderUtility,renderMeter,renderRecords,renderResidents,renderQuick,renderFooter].forEach(safe);
 }
