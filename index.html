@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.12";
+const APP_VERSION="v24.13";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -709,7 +709,7 @@ const ICONS = {
   admin:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 118 0v3"/>'
 };
 const MORE_VIEWS = ["notices","help","requests","utility","meter","works","meet","residents","visitors"];
-const VIEW_TITLE = {notices:"Notice board",help:"Complaints & Help",requests:"Payment requests",utility:"Tax & Electricity",meter:"Meter calculator",works:"Tasks",meet:"Meetings",records:"Records & proofs",residents:"Residents",visitors:"Visitors"};
+const VIEW_TITLE = {notices:"Notice board",help:"Complaints & Help",requests:"Payment requests",utility:"Tax & Electricity",meter:"Due calculation",works:"Tasks",meet:"Meetings",records:"Records & proofs",residents:"Residents",visitors:"Visitors"};
 ICONS.more='<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 ICONS.utility='<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>';
 ICONS.meter='<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2M16 16h0"/>';
@@ -736,7 +736,7 @@ function renderMore(){
     ["Community",[["notices","Notice board","Announcements from the committee",bc.notices],["help","Complaints & Help","Report a problem, see replies",bc.help],["utility","Tax & Electricity","Property tax and power bill numbers",0]]]
   ];
   if(session) grp.push(["Committee work",[["works","Tasks","Work items and who does them",0],["meet","Meetings","Minutes and decisions",0]]]);
-  if(isAdmin()) grp.push(["Admin tools",[["requests","Payment requests","Check and approve payments",bc.requests],["meter","Meter calculator","Enter water readings",0],["residents","Residents","Family details, birthdays, vehicles",0],["visitors","Visitors","Strangers at the gate, with photos",0],["poster","Visitor QR poster","Print for the lift lobby",0],["sheet","Open Google Sheet","Month tabs, balance sheet, tanker",0]]]);
+  if(isAdmin()) grp.push(["Admin tools",[["requests","Payment requests","Check and approve payments",bc.requests],["meter","Due calculation","Water cost and meter readings",0],["residents","Residents","Family details, birthdays, vehicles",0],["visitors","Visitors","Strangers at the gate, with photos",0],["poster","Visitor QR poster","Print for the lift lobby",0],["sheet","Open Google Sheet","Month tabs, balance sheet, tanker",0]]]);
   const app=[["guide","App guide","How to use this app",0]];
   if(deferredInstall&&!standalone) app.push(["install","Install app","Add to your home screen",0]);
   if(isAdmin()) app.push(["conn","Connection check","Test the link to the sheet",0]);
@@ -1063,8 +1063,8 @@ function renderUtility(){
 }
 
 /* ---------- water meter calculator (admin) ---------- */
-let meterD=null, meterFlat="", meterErr="";
-async function loadMeter(){ meterD=null; meterErr=""; renderMeter(); try{ meterD=await apiPost({action:"meterData"}); }catch(e){ meterErr=e.message; } renderMeter(); }
+let meterD=null, meterFlat="", meterErr="", meterTM="";
+async function loadMeter(){ meterD=null; meterErr=""; renderMeter(); try{ meterD=await apiPost({action:"meterData",tm:meterTM}); }catch(e){ meterErr=e.message; } renderMeter(); }
 const mDone=x=>!!(x.entered||x.curr>x.prev||x.units>0);   /* a reading saved with ZERO usage counts as entered */
 function meterCalc(f,curr,fix,arr,cu){
   const md=meterD, prev=f.prev;
@@ -1082,12 +1082,29 @@ function renderMeter(){
   const md=meterD, done=md.flats.filter(mDone).length;
   const f=md.flats.find(x=>x.flat===meterFlat);
   const keep={cu:$("mCU")?$("mCU").value:"",curr:$("mCurr")?$("mCurr").value:"",fix:$("mFix")?$("mFix").value:"",arr:$("mArr")?$("mArr").value:""};
-  el.innerHTML=`<div class="section-head"><h3>Meter calculator</h3><div class="count">${monthLabelOf(md.month)} · ${done}/${md.flats.length} entered</div></div>
-  <p class="dueline" style="margin:-6px 0 12px">Enter each flat's current water meter reading. The values you save are written to the "${esc(md.tab)}" tab of your Google Sheet.</p>
+  const NI=n=>new Intl.NumberFormat("en-IN").format(Math.round((n||0)*100)/100), w=md.water&&!md.water.error?md.water:null;
+  const perUnit=w&&md.totalUnits>0?w.procurement/md.totalUnits:0;
+  const wcard=w?`<details class="card adminblock" open><summary style="cursor:pointer;list-style:none"><div class="section-head" style="margin:0"><h3>Water cost for the month</h3><div class="count">${esc(w.label)} ▾</div></div></summary>
+    <div class="field" style="margin-top:10px"><label for="mTM">Tankers of month</label><select id="mTM">${w.months.map(m=>`<option value="${m.month}"${m.month===w.month?" selected":""}>${esc(m.label)}</option>`).join("")}</select></div>
+    <div class="calcout" style="margin-top:0">
+      <div class="r"><span>Number of water tankers</span><b>${w.trips}</b></div>
+      <div class="r"><span>HMWSSB tankers (${w.hmTrips}) · charges</span><b>${rs(w.hmCost)}</b></div>
+      <div class="r"><span>Number of commercial tankers</span><b>${w.commTrips}</b></div>
+      <div class="r"><span>Cost of commercial tankers</span><b>${rs(w.commCost)}</b></div>
+      <div class="r"><span>Amount paid towards tankers</span><b>${rs(w.tankerTotal)}</b></div>
+      <div class="r"><span>HMWSSB water charges (standard)</span><b>${rs(w.hmwssb)}</b></div>
+      <div class="r" style="border-top:2px dashed var(--ink);margin-top:6px;padding-top:6px"><span><b>Total water procurement cost</b></span><b>${rs(w.procurement)}</b></div>
+      <div class="r"><span>Total water units consumed (all flats)</span><b>${NI(md.totalUnits)}</b></div>
+      <div class="r"><span><b>Water cost per unit (₹)</b></span><b>${perUnit?rs(perUnit):"–"}</b></div>
+    </div>
+    <p class="dueline" style="margin:8px 0 0;font-size:12px">Tanker amounts include the driver bata and come from the "water Tanker" tab (HMWSSB = ₹1,000 tankers, commercial = above ₹1,000). Units consumed = sum of all flats' units below.</p>
+    ${md.found&&Math.abs(md.waterCost-w.procurement)>1?`<p class="dueline" style="margin:8px 0 0;background:#fff3e0;border:1px solid #fdba74;border-radius:8px;padding:6px 10px;font-size:12.5px">⚠ Your sheet shows total water cost <b>${rs(md.waterCost)}</b> (unit price ${rs(md.rate)}). Flat bills use the sheet's figures. If this differs from the amount above, check the tanker month selected or the sheet's formulas.</p>`:""}
+  </details>`:`<div class="card adminblock"><div class="section-head"><h3>Water cost for the month</h3></div><p class="dueline" style="color:#c81e45">${md.water&&md.water.error?esc(md.water.error):"Could not read the tanker data."}</p><div class="calcout" style="margin-top:0"><div class="r"><span>Total water cost (sheet)</span><b>${rs(md.waterCost)}</b></div><div class="r"><span>Total units used</span><b>${NI(md.totalUnits)}</b></div><div class="r"><span>Unit price (sheet)</span><b>${rs(md.rate)}</b></div></div></div>`;
+  el.innerHTML=`<div class="section-head"><h3>Due calculation</h3><div class="count">${monthLabelOf(md.month)} · ${done}/${md.flats.length} entered</div></div>
+  <p class="dueline" style="margin:-6px 0 12px">Water cost ÷ total units gives the price per unit; each flat's units × that price is its water charge. Values you save are written to the "${esc(md.tab)}" tab of your Google Sheet.</p>
   ${md.found?"":`<p class="dueline" style="color:#c81e45">The water totals (cost, units, unit price) were not found in the sheet, so the unit price shown may be 0.</p>`}
-  <div class="card adminblock"><div class="section-head"><h3>This month's water</h3></div>
-    <div class="calcout" style="margin-top:0"><div class="r"><span>Total water cost</span><b>${rs(md.waterCost)}</b></div><div class="r"><span>Total units used</span><b>${new Intl.NumberFormat("en-IN").format(md.totalUnits)}</b></div><div class="r"><span>Unit price (cost ÷ units)</span><b>${rs(md.rate)}</b></div></div></div>
-  <div class="card adminblock"><div class="section-head"><h3>Enter a reading</h3></div>
+  ${wcard}
+  <div class="card adminblock"><div class="section-head"><h3>Water meter readings</h3></div><p class="dueline" style="margin:-4px 0 10px;font-size:12.5px">Enter the current reading of a flat to get the units it used.</p>
     <div class="field"><label for="mFlat">Flat number</label><input id="mFlat" inputmode="numeric" maxlength="3" placeholder="e.g. 302" value="${esc(meterFlat)}" autocomplete="off"></div>
     <div id="mForm">${f?`<p class="dueline" style="margin:0 0 6px"><b>${esc(f.owner)}</b></p>${f.meterIssue?`<p class="dueline" style="margin:0 0 8px;background:#fff3e0;border:1px solid #fdba74;border-radius:8px;padding:6px 10px"><b>⚠ Meter problem:</b> ${f.remark?esc(f.remark):"units are typed by hand in the sheet"}<br>Type a constant number of units below instead of a meter reading.</p>`:(f.remark?`<p class="dueline" style="margin:0 0 8px;background:#f1f5f9;border-radius:8px;padding:6px 10px"><b>Remark (column K):</b> ${esc(f.remark)}</p>`:"")}${(f.hist&&f.hist.length)?`<p class="dueline" style="margin:0 0 10px;background:#eef6ff;border-radius:8px;padding:6px 10px"><b>Used earlier:</b> ${f.hist.map(x=>`${esc(x.label)} <b>${new Intl.NumberFormat("en-IN").format(x.units)}</b> units`).join(" · ")}</p>`:""}
       <div class="calcgrid"><div class="field"><label>Previous reading</label><input id="mPrev" value="${f.prev}" readonly></div><div class="field"><label for="mCurr">Current reading</label><input id="mCurr" type="number" inputmode="decimal" min="${f.prev}" step="1" placeholder="Enter"></div>
@@ -1109,12 +1126,13 @@ function renderMeter(){
     if($("mSave")) $("mSave").onclick=async()=>{
       const cu=cuv(), c=parseFloat($("mCurr").value); if(cu===undefined){ if(isNaN(c)) return toast("Enter the current reading",true); if(c<fl.prev) return toast("Current reading cannot be less than the previous reading",true); }
       if(busy) return; busy=true; $("mSave").disabled=true; $("mSave").textContent="Saving…";
-      try{ const j=await apiPost({action:"saveReading",flat:fl.flat,curr:isNaN(c)?"":c,constUnits:cu===undefined?"":cu,fixed:parseFloat($("mFix").value),arrears:parseFloat($("mArr").value)||0});
+      try{ const j=await apiPost({action:"saveReading",flat:fl.flat,curr:isNaN(c)?"":c,constUnits:cu===undefined?"":cu,tm:meterTM,fixed:parseFloat($("mFix").value),arrears:parseFloat($("mArr").value)||0});
         meterD=j.data; const done=meterFlat; meterFlat=""; lastRefresh=0; refresh(true); renderMeter(); const nx=$("mFlat"); if(nx) nx.focus(); toast("Saved to the sheet · Flat "+done+(j.notes&&j.notes.length?". "+j.notes[0]:"")); }
       catch(err){ toast(err.message,true); }
       busy=false; if($("mSave")){ $("mSave").disabled=false; $("mSave").textContent="Save to Google Sheet"; }
     };
   }
+  if($("mTM")) $("mTM").onchange=e=>{ meterTM=e.target.value; loadMeter(); };
   $("mFlat").oninput=e=>{ const v=e.target.value.replace(/\D/g,"").slice(0,3); e.target.value=v; const n=v.length===3?v:""; if(n!==meterFlat&&(n==="" ? meterFlat!=="" : true)){ meterFlat=n; renderMeter(); const i=$("mFlat"); i.focus(); i.setSelectionRange(v.length,v.length); } };
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-mflat]"); if(!b) return; meterFlat=b.dataset.mflat; renderMeter(); const c=$("mCurr"); if(c){ c.scrollIntoView({block:"center"}); c.focus(); } });
