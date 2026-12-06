@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.13";
+const APP_VERSION="v24.14";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1097,7 +1097,8 @@ function renderMeter(){
       <div class="r"><span>Total water units consumed (all flats)</span><b>${NI(md.totalUnits)}</b></div>
       <div class="r"><span><b>Water cost per unit (₹)</b></span><b>${perUnit?rs(perUnit):"–"}</b></div>
     </div>
-    <p class="dueline" style="margin:8px 0 0;font-size:12px">Tanker amounts include the driver bata and come from the "water Tanker" tab (HMWSSB = ₹1,000 tankers, commercial = above ₹1,000). Units consumed = sum of all flats' units below.</p>
+    ${canEdit()?`<div class="stack"><button class="btn small green" id="mSync" type="button">Write these to the sheet</button></div>`:""}
+    <p class="dueline" style="margin:8px 0 0;font-size:12px">These go to the "${esc(md.tab)}" tab automatically whenever a tanker is added or changed and whenever you save a reading. Tanker amounts include the driver bata and come from the "water Tanker" tab (HMWSSB = ₹1,000 tankers, commercial = above ₹1,000). Units consumed = sum of all flats' units below.</p>
     ${md.found&&Math.abs(md.waterCost-w.procurement)>1?`<p class="dueline" style="margin:8px 0 0;background:#fff3e0;border:1px solid #fdba74;border-radius:8px;padding:6px 10px;font-size:12.5px">⚠ Your sheet shows total water cost <b>${rs(md.waterCost)}</b> (unit price ${rs(md.rate)}). Flat bills use the sheet's figures. If this differs from the amount above, check the tanker month selected or the sheet's formulas.</p>`:""}
   </details>`:`<div class="card adminblock"><div class="section-head"><h3>Water cost for the month</h3></div><p class="dueline" style="color:#c81e45">${md.water&&md.water.error?esc(md.water.error):"Could not read the tanker data."}</p><div class="calcout" style="margin-top:0"><div class="r"><span>Total water cost (sheet)</span><b>${rs(md.waterCost)}</b></div><div class="r"><span>Total units used</span><b>${NI(md.totalUnits)}</b></div><div class="r"><span>Unit price (sheet)</span><b>${rs(md.rate)}</b></div></div></div>`;
   el.innerHTML=`<div class="section-head"><h3>Due calculation</h3><div class="count">${monthLabelOf(md.month)} · ${done}/${md.flats.length} entered</div></div>
@@ -1133,6 +1134,9 @@ function renderMeter(){
     };
   }
   if($("mTM")) $("mTM").onchange=e=>{ meterTM=e.target.value; loadMeter(); };
+  if($("mSync")) $("mSync").onclick=async()=>{ if(busy) return; busy=true; $("mSync").disabled=true; $("mSync").textContent="Writing…";
+    try{ const j=await apiPost({action:"syncWater",tm:md.water?md.water.month:""}); meterD=j.data; renderMeter(); const r=j.report; toast("Written to "+j.tab+": "+r.written.length+" cell(s)"+(r.left.length?" · "+r.left.length+" kept as your formulas":"")+(r.missing.length?" · not found in sheet: "+r.missing.join(", "):""),!!r.missing.length&&!r.written.length); }
+    catch(err){ toast(err.message,true); } busy=false; if($("mSync")){ $("mSync").disabled=false; $("mSync").textContent="Write these to the sheet"; } };
   $("mFlat").oninput=e=>{ const v=e.target.value.replace(/\D/g,"").slice(0,3); e.target.value=v; const n=v.length===3?v:""; if(n!==meterFlat&&(n==="" ? meterFlat!=="" : true)){ meterFlat=n; renderMeter(); const i=$("mFlat"); i.focus(); i.setSelectionRange(v.length,v.length); } };
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-mflat]"); if(!b) return; meterFlat=b.dataset.mflat; renderMeter(); const c=$("mCurr"); if(c){ c.scrollIntoView({block:"center"}); c.focus(); } });
