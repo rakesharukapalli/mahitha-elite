@@ -334,7 +334,7 @@ h1{font-weight:900;letter-spacing:-.8px}.sub{color:var(--soft)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--ink);border-radius:999px;padding:4px 6px 4px 12px;font-weight:800;font-size:13px;color:var(--ink)}
 .chip button{border:0;background:var(--gold);border-radius:50%;width:22px;height:22px;font-weight:900;cursor:pointer;color:var(--ink)}
 .mflat{display:inline-flex;align-items:center;justify-content:center;min-width:52px;padding:8px 6px;margin:0 6px 8px 0;border:2px solid var(--ink);border-radius:10px;background:#fff;font-weight:900;color:var(--ink);cursor:pointer;font:inherit;font-weight:900}
-.mflat.done{background:var(--green)}.mflat.on{outline:3px solid var(--ink);background:var(--pink)}
+.mflat.done{background:var(--green)}.mflat.flag{border-color:#c2410c}.mflat.flag:not(.done):not(.on){background:#fff3e0}.mflat.on{outline:3px solid var(--ink);background:var(--pink)}
 .moregroup{margin:6px 6px 8px 2px;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
 .rec{padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin:0 6px 10px 0;color:var(--ink)}.rec .t{display:flex;justify-content:space-between;gap:8px;font-weight:900}.rec .m{font-size:12px;color:var(--soft);margin:2px 0 8px}
 .proofimg{display:block;max-width:100%;margin:6px auto 12px;border:2px solid var(--ink);border-radius:10px}
@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.10";
+const APP_VERSION="v24.11";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1065,9 +1065,10 @@ function renderUtility(){
 /* ---------- water meter calculator (admin) ---------- */
 let meterD=null, meterFlat="", meterErr="";
 async function loadMeter(){ meterD=null; meterErr=""; renderMeter(); try{ meterD=await apiPost({action:"meterData"}); }catch(e){ meterErr=e.message; } renderMeter(); }
-function meterCalc(f,curr,fix,arr){
+const mDone=x=>!!(x.entered||x.curr>x.prev||x.units>0);   /* a reading saved with ZERO usage counts as entered */
+function meterCalc(f,curr,fix,arr,cu){
   const md=meterD, prev=f.prev;
-  const newU = f.override ? f.units : Math.max(0,(isNaN(curr)?prev:curr)-prev);
+  const newU = (typeof cu==='number'&&cu>=0) ? cu : f.override ? f.units : Math.max(0,(isNaN(curr)?prev:curr)-prev);
   const totalNew = md.totalUnits - f.units + newU;
   const rate = totalNew>0 ? md.waterCost/totalNew : md.rate;
   const water = rate*newU;
@@ -1078,9 +1079,9 @@ function renderMeter(){
   if(!isAdmin()){ el.innerHTML=""; return; }
   if(meterErr){ el.innerHTML=`<div class="card adminblock"><div class="section-head"><h3>Could not load</h3></div><p class="dueline" style="color:#c81e45">${esc(meterErr)}</p><button class="btn" data-go="meter">Try again</button></div>`; return; }
   if(!meterD){ el.innerHTML='<div class="empty">Loading…</div>'; return; }
-  const md=meterD, done=md.flats.filter(f=>f.curr>f.prev||f.units>0).length;
+  const md=meterD, done=md.flats.filter(mDone).length;
   const f=md.flats.find(x=>x.flat===meterFlat);
-  const keep={curr:$("mCurr")?$("mCurr").value:"",fix:$("mFix")?$("mFix").value:"",arr:$("mArr")?$("mArr").value:""};
+  const keep={cu:$("mCU")?$("mCU").value:"",curr:$("mCurr")?$("mCurr").value:"",fix:$("mFix")?$("mFix").value:"",arr:$("mArr")?$("mArr").value:""};
   el.innerHTML=`<div class="section-head"><h3>Meter calculator</h3><div class="count">${monthLabelOf(md.month)} · ${done}/${md.flats.length} entered</div></div>
   <p class="dueline" style="margin:-6px 0 12px">Enter each flat's current water meter reading. The values you save are written to the "${esc(md.tab)}" tab of your Google Sheet.</p>
   ${md.found?"":`<p class="dueline" style="color:#c81e45">The water totals (cost, units, unit price) were not found in the sheet, so the unit price shown may be 0.</p>`}
@@ -1088,25 +1089,27 @@ function renderMeter(){
     <div class="calcout" style="margin-top:0"><div class="r"><span>Total water cost</span><b>${rs(md.waterCost)}</b></div><div class="r"><span>Total units used</span><b>${new Intl.NumberFormat("en-IN").format(md.totalUnits)}</b></div><div class="r"><span>Unit price (cost ÷ units)</span><b>${rs(md.rate)}</b></div></div></div>
   <div class="card adminblock"><div class="section-head"><h3>Enter a reading</h3></div>
     <div class="field"><label for="mFlat">Flat number</label><input id="mFlat" inputmode="numeric" maxlength="3" placeholder="e.g. 302" value="${esc(meterFlat)}" autocomplete="off"></div>
-    <div id="mForm">${f?`<p class="dueline" style="margin:0 0 6px"><b>${esc(f.owner)}</b>${f.remark?` · ${esc(f.remark)}`:""}</p>${(f.hist&&f.hist.length)?`<p class="dueline" style="margin:0 0 10px;background:#eef6ff;border-radius:8px;padding:6px 10px"><b>Used earlier:</b> ${f.hist.map(x=>`${esc(x.label)} <b>${new Intl.NumberFormat("en-IN").format(x.units)}</b> units`).join(" · ")}</p>`:""}
+    <div id="mForm">${f?`<p class="dueline" style="margin:0 0 6px"><b>${esc(f.owner)}</b></p>${f.remark?`<p class="dueline" style="margin:0 0 8px;background:#fff3e0;border:1px solid #fdba74;border-radius:8px;padding:6px 10px"><b>⚠ Meter problem / remark (column K):</b> ${esc(f.remark)}<br>Type a constant number of units below instead of a meter reading.</p>`:""}${(f.hist&&f.hist.length)?`<p class="dueline" style="margin:0 0 10px;background:#eef6ff;border-radius:8px;padding:6px 10px"><b>Used earlier:</b> ${f.hist.map(x=>`${esc(x.label)} <b>${new Intl.NumberFormat("en-IN").format(x.units)}</b> units`).join(" · ")}</p>`:""}
       <div class="calcgrid"><div class="field"><label>Previous reading</label><input id="mPrev" value="${f.prev}" readonly></div><div class="field"><label for="mCurr">Current reading</label><input id="mCurr" type="number" inputmode="decimal" min="${f.prev}" step="1" placeholder="Enter"></div>
-      <div class="field"><label for="mFix">Fixed price (₹)</label><input id="mFix" type="number" inputmode="decimal" step="0.01" value="${f.fixed}"></div><div class="field"><label for="mArr">Arrears (₹)</label><input id="mArr" type="number" inputmode="decimal" step="0.01" value="${f.arrears||0}"></div></div>
+      ${f.remark?`<div class="field" style="grid-column:1/-1"><label for="mCU">Constant units for this flat (instead of meter reading)</label><input id="mCU" type="number" inputmode="decimal" min="0" step="1" placeholder="Leave empty to use the meter reading" value="${f.override?f.units:""}"></div>`:""}<div class="field"><label for="mFix">Fixed price (₹)</label><input id="mFix" type="number" inputmode="decimal" step="0.01" value="${f.fixed}"></div><div class="field"><label for="mArr">Arrears (₹)</label><input id="mArr" type="number" inputmode="decimal" step="0.01" value="${f.arrears||0}"></div></div>
       <div class="calcout" id="mOut"></div>
       ${f.override?`<p class="dueline" style="margin:8px 0 0">The units for this flat are typed by hand in the sheet (${f.units} units), so they will not change.</p>`:""}
       ${canEdit()?`<div class="stack"><button class="btn green" id="mSave">Save to Google Sheet</button></div>`:`<p class="dueline" style="margin-top:10px">You have Admin access (view only), so you cannot save.</p>`}`:(meterFlat?'<p class="dueline" style="color:#c81e45">Flat not found.</p>':'<p class="dueline">Type a flat number, or tap a flat below.</p>')}</div></div>
-  <div class="card adminblock"><div class="section-head"><h3>All flats</h3><div class="count">green = reading entered</div></div><div>${md.flats.map(x=>`<button type="button" class="mflat ${x.curr>x.prev||x.units>0?"done":""} ${x.flat===meterFlat?"on":""}" data-mflat="${esc(x.flat)}">${esc(x.flat)}</button>`).join("")}</div></div>`;
+  ${md.flats.some(x=>x.remark)?`<div class="card adminblock"><div class="section-head"><h3>⚠ Meter problems (column K)</h3></div><p class="dueline" style="margin:-4px 0 8px">For these flats use a constant number of units instead of the calculation. Tap a flat.</p>${md.flats.filter(x=>x.remark).map(x=>`<button type="button" class="mflat flag ${mDone(x)?"done":""}" data-mflat="${esc(x.flat)}" style="display:flex;width:100%;justify-content:flex-start;gap:10px;text-align:left"><span>${esc(x.flat)}</span><span style="font-weight:600;font-size:12.5px;flex:1">${esc(x.owner)} · ${esc(x.remark)}</span><span style="font-size:12px">${x.units} u</span></button>`).join("")}</div>`:""}<div class="card adminblock"><div class="section-head"><h3>All flats</h3><div class="count">green = reading entered</div></div><div>${md.flats.map(x=>`<button type="button" class="mflat ${mDone(x)?"done":""} ${x.remark?"flag":""} ${x.flat===meterFlat?"on":""}" data-mflat="${esc(x.flat)}">${esc(x.flat)}${x.remark?" ⚠":""}</button>`).join("")}</div></div>`;
   const fl=md.flats.find(x=>x.flat===meterFlat);
   if(fl){
-    if(keep.curr!==""&&$("mCurr")) $("mCurr").value=keep.curr; else if($("mCurr")&&fl.curr>fl.prev) $("mCurr").value=fl.curr;
+    if(keep.curr!==""&&$("mCurr")) $("mCurr").value=keep.curr; else if($("mCurr")&&(fl.curr>fl.prev||fl.entered)) $("mCurr").value=fl.curr;
+    if(keep.cu!==""&&$("mCU")) $("mCU").value=keep.cu;
     if(keep.fix!==""&&keep.curr!=="") $("mFix").value=keep.fix; if(keep.arr!==""&&keep.curr!=="") $("mArr").value=keep.arr;
-    const upd=()=>{ const c=parseFloat($("mCurr").value), fx=parseFloat($("mFix").value)||0, ar=parseFloat($("mArr").value)||0, r=meterCalc(fl,c,fx,ar), bad=!isNaN(c)&&c<fl.prev;
+    const cuv=()=>{ const e=$("mCU"); if(!e||e.value==="") return undefined; const v=parseFloat(e.value); return isNaN(v)||v<0?undefined:v; };
+    const upd=()=>{ const c=parseFloat($("mCurr").value), fx=parseFloat($("mFix").value)||0, ar=parseFloat($("mArr").value)||0, cu=cuv(), r=meterCalc(fl,c,fx,ar,cu), bad=cu===undefined&&!isNaN(c)&&c<fl.prev;
       $("mOut").innerHTML=bad?`<div class="r" style="color:#c81e45"><span>Current reading cannot be less than the previous reading (${fl.prev}).</span></div>`:
-      `<div class="r"><span>Total units (current − previous)</span><b>${new Intl.NumberFormat("en-IN").format(r.units)}</b></div>${(fl.hist&&fl.hist[0])?`<div class="r"><span>Last month (${esc(fl.hist[0].label)})</span><b>${new Intl.NumberFormat("en-IN").format(fl.hist[0].units)} units${!isNaN(c)&&c>=fl.prev?` <span style="font-weight:normal;color:${r.units>fl.hist[0].units?"#c53030":"#2f855a"}">(${r.units>=fl.hist[0].units?"+":"−"}${new Intl.NumberFormat("en-IN").format(Math.abs(r.units-fl.hist[0].units))})</span>`:""}</b></div>`:""}<div class="r"><span>Unit price</span><b>${rs(r.rate)}</b></div><div class="r"><span>Water charge</span><b>${rs(r.water)}</b></div><div class="r"><span>Fixed price</span><b>${rs(fx)}</b></div><div class="r"><span>Arrears</span><b>${rs(ar)}</b></div><div class="r tot"><span>Total due</span><b>${rs(r.total)}</b></div>`; };
-    ["mCurr","mFix","mArr"].forEach(i=>$(i).oninput=upd); upd();
+      `<div class="r"><span>${cu!==undefined?"Units (constant, set by you)":"Total units (current − previous)"}</span><b>${new Intl.NumberFormat("en-IN").format(r.units)}</b></div>${(fl.hist&&fl.hist[0])?`<div class="r"><span>Last month (${esc(fl.hist[0].label)})</span><b>${new Intl.NumberFormat("en-IN").format(fl.hist[0].units)} units${!isNaN(c)&&c>=fl.prev?` <span style="font-weight:normal;color:${r.units>fl.hist[0].units?"#c53030":"#2f855a"}">(${r.units>=fl.hist[0].units?"+":"−"}${new Intl.NumberFormat("en-IN").format(Math.abs(r.units-fl.hist[0].units))})</span>`:""}</b></div>`:""}<div class="r"><span>Unit price</span><b>${rs(r.rate)}</b></div><div class="r"><span>Water charge</span><b>${rs(r.water)}</b></div><div class="r"><span>Fixed price</span><b>${rs(fx)}</b></div><div class="r"><span>Arrears</span><b>${rs(ar)}</b></div><div class="r tot"><span>Total due</span><b>${rs(r.total)}</b></div>`; };
+    ["mCurr","mFix","mArr","mCU"].forEach(i=>{ if($(i)) $(i).oninput=upd; }); upd();
     if($("mSave")) $("mSave").onclick=async()=>{
-      const c=parseFloat($("mCurr").value); if(isNaN(c)) return toast("Enter the current reading",true); if(c<fl.prev) return toast("Current reading cannot be less than the previous reading",true);
+      const cu=cuv(), c=parseFloat($("mCurr").value); if(cu===undefined){ if(isNaN(c)) return toast("Enter the current reading",true); if(c<fl.prev) return toast("Current reading cannot be less than the previous reading",true); }
       if(busy) return; busy=true; $("mSave").disabled=true; $("mSave").textContent="Saving…";
-      try{ const j=await apiPost({action:"saveReading",flat:fl.flat,curr:c,fixed:parseFloat($("mFix").value),arrears:parseFloat($("mArr").value)||0});
+      try{ const j=await apiPost({action:"saveReading",flat:fl.flat,curr:isNaN(c)?"":c,constUnits:cu===undefined?"":cu,fixed:parseFloat($("mFix").value),arrears:parseFloat($("mArr").value)||0});
         meterD=j.data; const done=meterFlat; meterFlat=""; lastRefresh=0; refresh(true); renderMeter(); const nx=$("mFlat"); if(nx) nx.focus(); toast("Saved to the sheet · Flat "+done+(j.notes&&j.notes.length?". "+j.notes[0]:"")); }
       catch(err){ toast(err.message,true); }
       busy=false; if($("mSave")){ $("mSave").disabled=false; $("mSave").textContent="Save to Google Sheet"; }
