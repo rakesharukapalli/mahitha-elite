@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.6";
+const APP_VERSION="v24.7";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1815,11 +1815,30 @@ function pinModal(forced,oldPin){
       if(session) setSession(Object.assign({},session,{mustChange:false}));
       close(); toast("PIN saved. Use this PIN next time."); }}])});
 }
+function forgotPinModal(flat0){
+  openModal({title:"Forgot PIN",sub:"We will email a 6-digit code to the email address saved for your flat (from the Resident Information form).",
+    body:`<div class="field"><label for="fpFlat">Flat number</label><input id="fpFlat" inputmode="numeric" maxlength="6" placeholder="e.g. 106" value="${esc(flat0||"")}"></div>`,
+    actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Send code",onClick:async close=>{
+      const flat=$("fpFlat").value.trim(); if(!flat) throw new Error("Enter your flat number");
+      const j=await apiPost({action:"pinResetRequest",flat}); close(); setTimeout(()=>forgotPinStep2(flat,j.sentTo),50);
+    }}]});
+}
+function forgotPinStep2(flat,sentTo){
+  openModal({title:"Enter the code",sub:"A code was sent to <b>"+esc(sentTo||"your email")+"</b>. It works for 10 minutes. Check the spam folder too.",
+    body:`<div class="field"><label for="fpCode">6-digit code</label><input id="fpCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div><div class="field"><label for="fpPin">New PIN (4 to 6 digits)</label><input id="fpPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div><div class="field"><label for="fpPin2">Repeat new PIN</label><input id="fpPin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>`,
+    actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Set PIN & sign in",onClick:async close=>{
+      const pin=$("fpPin").value.trim(); if(pin!==$("fpPin2").value.trim()) throw new Error("The two PINs do not match");
+      await apiPost({action:"pinResetConfirm",flat,code:$("fpCode").value.trim(),pin});
+      const j=await apiPost({action:"memberLogin",flat,pin});
+      setSession({role:"member",token:j.token,flats:j.flats.map(f=>f.flat),mustChange:false,viewer:!!j.viewer}); if(j.viewer){ if(store.get("mhe_seenc")===null) markSeenC(); await loadAdmin(); }
+      nlSync(); close(); selected=session.flats[0]; store.set("mhe_flat",selected); renderAll(); toast("New PIN saved. You are signed in. Flat "+session.flats.join(", ")+".");
+    }}]});
+}
 function loginModal(after){
   let mode = "member", reg = false;
   openModal({title:"Sign in",sub:"Members: enter your flat number and PIN. First time? Tap Create your PIN.",
     body:`<div class="seg"><button type="button" data-m="member" class="on">Member</button><button type="button" data-m="admin">Admin</button><button type="button" data-m="gate">Gate</button></div>
-    <div id="pm"><div class="field"><label for="lFlat">Flat number</label><input id="lFlat" inputmode="numeric" maxlength="6" placeholder="e.g. 106" value="${store.get("mhe_flat")||""}"></div><div class="field"><label for="lPin">PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN"></div><div class="field" id="lPin2w" hidden><label for="lPin2">Type the PIN again</label><input id="lPin2" type="password" inputmode="numeric" maxlength="6"></div><button type="button" class="btn small ghost" id="regToggle" style="width:100%">New here? Create your PIN</button></div>
+    <div id="pm"><div class="field"><label for="lFlat">Flat number</label><input id="lFlat" inputmode="numeric" maxlength="6" placeholder="e.g. 106" value="${store.get("mhe_flat")||""}"></div><div class="field"><label for="lPin">PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN"></div><div class="field" id="lPin2w" hidden><label for="lPin2">Type the PIN again</label><input id="lPin2" type="password" inputmode="numeric" maxlength="6"></div><button type="button" class="btn small ghost" id="regToggle" style="width:100%">New here? Create your PIN</button><button type="button" class="btn small ghost" id="forgotPin" style="width:100%;margin-top:6px">Forgot PIN?</button></div>
     <div id="pa" hidden><div class="field"><label for="lUser">Username</label><input id="lUser" autocapitalize="none" autocomplete="username"></div><div class="field"><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password"></div></div>`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Sign in",onClick:async close=>{
       if(mode==="member"){
@@ -1835,6 +1854,7 @@ function loginModal(after){
       }
     }}]});
   const primary=()=>$("mActs").lastElementChild;
+  $("forgotPin").onclick=()=>forgotPinModal($("lFlat").value.trim());
   $("regToggle").onclick=()=>{ reg=!reg; $("lPin2w").hidden=!reg; $("lPin").placeholder=reg?"Choose a PIN (4 to 6 digits)":"PIN"; $("lPin").autocomplete=reg?"new-password":"current-password"; $("regToggle").textContent=reg?"Already registered? Sign in":"New here? Create your PIN"; primary().textContent=reg?"Register":"Sign in"; $("mErr").textContent=""; };
   document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{ mode=b.dataset.m; primary().textContent=mode==="member"&&reg?"Register":"Sign in"; document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x===b)); $("pm").hidden=mode!=="member"; $("pa").hidden=!(mode==="admin"||mode==="gate"); $("lUser").placeholder=mode==="gate"?"gate":""; $("mErr").textContent=""; (mode==="member"?$("lFlat"):$("lUser")).focus(); });
 }
