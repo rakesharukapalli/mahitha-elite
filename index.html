@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.15";
+const APP_VERSION="v24.16";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1310,6 +1310,29 @@ async function proofGallery(items,title){
   }
 }
 async function openProofsByKey(key,title){ try{ const j=await apiPost({action:"records",key}); proofGallery(j.records,title); }catch(err){ toast(err.message,true); } }
+
+const esc0=t=>String(t==null?"":t);
+function expenseCaption(label,list){
+  const rows=list.filter(x=>!/water\s*tanker\s*utili/i.test(x.item)), tot=rows.reduce((a,x)=>a+(Number(x.amount)||0),0);
+  return `🧾 *Monthly expenses · ${label}*\n\n`+rows.map((x,i)=>`${i+1}. ${x.item} · ${rs(x.amount)}`).join("\n")+`\n\n*Total ${rs(tot)}*\nAll paid. Payment screenshots attached.\n\n- ${data.config.association}`;
+}
+async function shareMonthExpenses(st){
+  const withP=(st.expenses||[]).filter(x=>x.key&&x.proofs>0&&!/water\s*tanker\s*utili/i.test(x.item));
+  if(!withP.length) return toast("No screenshots are saved for "+st.label+" expenses yet. Add them with the expense first.",true);
+  openModal({title:"Preparing…",body:'<div class="hint" id="shPrep">Loading the screenshots…</div>',actions:[{label:"Cancel",cls:"ghost",cancel:true}]});
+  const photos=[], seen=new Set();
+  try{
+    for(const x of withP){
+      const j=await apiPost({action:"records",key:x.key});
+      for(const r of j.records){ if(seen.has(r.id)) continue; seen.add(r.id);
+        for(let i=0;i<(r.n||0);i++){ if($("shPrep")) $("shPrep").textContent="Loading screenshot "+(photos.length+1)+"…"; const f=await apiPost({action:"recordFile",id:r.id,i}); photos.push(f.data); } }
+    }
+  }catch(err){ if($("shPrep")) $("modalRoot").innerHTML=""; return toast(err.message,true); }
+  if(!$("shPrep")) return;
+  $("modalRoot").innerHTML="";
+  if(!photos.length) return toast("Could not load the screenshots.",true);
+  shareFilesModal(photos,expenseCaption(st.label,st.expenses),"Share "+st.label+" expenses");
+}
 function stdExpenses(){
   const sts=((fundData&&fundData.statements)||[]).slice(0,4); if(!sts.length) return [];
   const need=Math.min(3,sts.length), map={}, done=new Set((sts[0].expenses||[]).map(e=>String(e.item).trim().toLowerCase()));
@@ -1403,7 +1426,7 @@ function renderFundBody(){
     </div>
     <div class="reqamt" style="margin-top:12px">Closing balance ${rs(st.closing)}</div></div>
   ${st.latest&&canEdit()?`<div class="card adminblock"><div class="section-head"><h3>Enter data · ${esc(st.label)}</h3><div class="count">saved to your Sheet</div></div>
-    <div class="stack" style="margin-top:0"><button class="btn" id="xAdd">+ Add expense</button><button class="btn ghost" id="xCash">Cash received: ${rs(st.cash)}</button><button class="btn ghost" id="xProj">Projection for ${esc((st.proj||{}).forMonth||"next month")}</button><button class="btn green" id="xNext">➕ Start new month (${esc(fMonthLabel(fundData.nextMonth||""))})</button></div>
+    <div class="stack" style="margin-top:0"><button class="btn" id="xAdd">+ Add expense</button><button class="btn green" id="xShare">↗ Share expenses on WhatsApp</button><button class="btn ghost" id="xCash">Cash received: ${rs(st.cash)}</button><button class="btn ghost" id="xProj">Projection for ${esc((st.proj||{}).forMonth||"next month")}</button><button class="btn green" id="xNext">➕ Start new month (${esc(fMonthLabel(fundData.nextMonth||""))})</button></div>
     <p class="dueline" style="margin:10px 0 0"><b>New month:</b> tap <b>Start new month</b> → enter cash received → the expenses window opens → then the Projection window opens. You can also open <b>Projection</b> any time with its button. The water tanker expense is added automatically from the tanker entries below.</p></div>`:(canEdit()?`<div class="card adminblock"><p class="dueline" style="margin:0">You are viewing an older month. Choose the latest month in the month selector above to add expenses, start a new month or edit the projection.</p></div>`:"")}
   ${fSec("exp","Expenses · "+esc(st.label),st.expenses.length+" items",`<div class="rows" style="max-height:none">${expRows(st.expenses,st.latest&&canEdit(),st.month)}</div>`)}
   ${fSec("proj","Projection for "+esc(p.forMonth||"next month"),p.requested?"Requested "+rs(p.requested):"not found",`${st.latest&&canEdit()?`<div class="stack" style="margin-top:0"><button class="btn small tiny ghost" id="xProj2">✎ Edit projection</button></div>`:""}
@@ -1601,7 +1624,7 @@ async function expenseSheet(opts){
   let oc=0;
   const otherRow=()=>{ const k=oc++; return `<div class="xother" data-k="${k}"><div class="two"><div class="field"><label>What for</label><input class="oi" maxlength="80" autocomplete="off" placeholder="e.g. Motor repair"></div><div class="field"><label>Amount (₹)</label><input class="oa" type="number" inputmode="decimal"></div></div><button class="btn small ghost otk" type="button" aria-pressed="false">☐ Also save as a task</button><div class="onew" hidden><div class="field"><label>Task budget (₹, optional – blank = this amount)</label><input class="onb" type="number" inputmode="decimal"></div></div></div>`; };
   openModal({title:"Add expenses",sub:"Month: "+esc(st.label)+". Tick what was paid and check the amounts. Water tanker cost is added automatically from the tanker entries.",
-    body:`<div class="field"><label for="xDate">Date</label><input type="date" id="xDate" value="${todayISO()}"></div><div id="xStd">${stdRows}</div><div class="moregroup" style="margin:12px 0 4px">One-time / other expenses</div><div id="xOth"></div><button class="btn small ghost" id="xOAdd" type="button">+ Add another line</button>${pickerHTML("xP","Bills / screenshots (optional, up to 10 · all saved with the first line)")}`,
+    body:`<div class="field"><label for="xDate">Date</label><input type="date" id="xDate" value="${todayISO()}"></div><div id="xStd">${stdRows}</div><div class="moregroup" style="margin:12px 0 4px">One-time / other expenses</div><div id="xOth"></div><button class="btn small ghost" id="xOAdd" type="button">+ Add another line</button>${pickerHTML("xP","Bills / screenshots (optional, up to 10 · all saved with the first line)")}<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0"><input type="checkbox" id="xShareChk" ${localStorage.getItem("x_share")==="0"?"":"checked"}> Share these screenshots on the WhatsApp group after saving</label>`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save",onClick:async close=>{
       const date=$("xDate").value; if(!date) throw new Error("Choose the date");
       const items=[];
@@ -1618,7 +1641,10 @@ async function expenseSheet(opts){
       let note=(res.added&&res.added.length?res.added.length+" expense"+(res.added.length>1?"s":"")+" added.":"Nothing new was added.")+(res.skipped&&res.skipped.length?" Skipped: "+res.skipped.join(", ")+".":"");
       if(ph.length&&res.added&&res.added.length){ const f=items.find(x=>res.added.indexOf(x.item)>=0), ex=fundData.statements[0].expenses.find(e=>e.date===date&&f&&e.item.toLowerCase()===f.item.toLowerCase()&&Math.abs(e.amount-f.amount)<0.01);
         try{ await apiPost({action:"addRecord",category:"repair",date,title:f.item,amount:f.amount,photos:ph.map(d=>({data:d})),expenseKey:ex?ex.key:""}); await loadFund(); note+=" Bill saved."; }catch(err){ note+=" The bill could not be saved: "+err.message; } }
+      const xDo=ph.length&&$("xShareChk")&&$("xShareChk").checked; try{ localStorage.setItem("x_share",$("xShareChk")&&!$("xShareChk").checked?"0":"1"); }catch(x){}
+      const addedL=items.filter(x=>res.added&&res.added.indexOf(x.item)>=0);
       close(); toast(note);
+      if(xDo&&addedL.length) setTimeout(()=>shareFilesModal(ph,expenseCaption(esc0(st.label),addedL),"Share expenses"),350);
       if(opts.chain) setTimeout(()=>projModal(fundData.statements[0]),300);
     }}]});
   const getXP=pickerBind("xP",10);
@@ -1689,6 +1715,7 @@ function bindFundEdit(st){
   });
   const names=[...new Set(fundData.statements.slice(0,3).flatMap(x=>x.expenses.map(e=>e.item)))].filter(n=>!/water\s*tanker\s*utili/i.test(n)).slice(0,60);
   $("xAdd").onclick=()=>expenseSheet();
+  if($("xShare")) $("xShare").onclick=()=>shareMonthExpenses(st);
   $("xCash").onclick=()=>openModal({title:"Cash received from bank",sub:"Replaces the cash amount of "+esc(st.label)+". The opening balance updates by itself.",
     body:`<div class="two"><div class="field"><label for="cDate">Date</label><input type="date" id="cDate" value="${todayISO()}"></div><div class="field"><label for="cAmt">Amount (₹)</label><input type="number" id="cAmt" value="${st.cash||""}" inputmode="decimal"></div></div>`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save",onClick:async close=>{ fundApply(await apiPost({action:"setCash",date:$("cDate").value,amount:$("cAmt").value})); close(); toast("Cash updated."); }}]});
