@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.14";
+const APP_VERSION="v24.15";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1330,7 +1330,7 @@ async function proofModal(pre,after){
     <div class="field" id="rcStdF"><label for="rcStd">What is it for</label><select id="rcStd">${std.map((x,i)=>`<option value="${i}">${esc(x.item)}${x.fixed?" · "+rs(x.last):""}${x.done?" (already in "+esc(((fundData.statements[0]||{}).label)||"this month")+")":""}</option>`).join("")}<option value="o">Other (type below)…</option></select><input id="rcStdO" maxlength="80" placeholder="e.g. Pest control" style="margin-top:8px"><div class="hint" id="rcStdH" style="margin-top:6px"></div></div>
 <div class="two"><div class="field"><label for="rcDate">Date</label><input type="date" id="rcDate" value="${esc(pre.date||todayISO())}"></div><div class="field" id="rcAmtF"><label for="rcAmt">Amount (₹)</label><input type="number" id="rcAmt" inputmode="decimal" value="${pre.amount||""}"></div></div>
         <div class="field" id="rcTitleF"><label for="rcTitle">What is it for</label><input id="rcTitle" maxlength="80" value="${esc(pre.title||"")}" placeholder="e.g. Motor repair bill"></div>
-    ${pickerHTML("rcP","Photos or screenshots (up to 4)")}
+    ${pickerHTML("rcP","Photos or screenshots (up to 10)")}
     <div class="field"><label for="rcNote">Note (optional)</label><input id="rcNote" maxlength="200"></div>`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save",onClick:async close=>{
       const cat=$("rcCat").value, photos=getRcP().map(d=>({data:d})), date=$("rcDate").value;
@@ -1361,13 +1361,13 @@ async function proofModal(pre,after){
       close(); toast("Saved to the records."); if(after) after();
     }}]});
   if(pre.category&&types.some(t=>t[0]===pre.category)) $("rcCat").value=pre.category; else if(attach) $("rcCat").value="repair";
-  const getRcP=pickerBind("rcP",4);
+  const getRcP=pickerBind("rcP",10);
   const rcHint=()=>{ const f=byFlat($("rcFlat").value); if(!f) return; const c=calc(f); $("rcHint").innerHTML=`${esc(c.f.owner)} · Billed <b>${rs(c.f.total)}</b> · Received <b>${rs(c.paid)}</b> · Balance <b>${rs(c.due)}</b>`; if(!$("rcAmt").dataset.t) $("rcAmt").value=c.due>0?c.due.toFixed(2):""; };
   const stdPick=()=>{ const sv=$("rcStd").value, o=sv==="o"; $("rcStdO").hidden=!o; if(o){ $("rcStdH").textContent=""; if(!$("rcAmt").dataset.t) $("rcAmt").value=""; return; } const x=std[Number(sv)]; $("rcAmt").dataset.t=""; $("rcAmt").value=x.fixed?x.last:""; $("rcStdH").textContent=x.fixed?"Standard amount filled in. Change it if this month is different.":"Amount changes every month. Last month: "+rs(x.last)+". Enter this month's bill."; };
   const rcType=()=>{ const c=$("rcCat").value, o=c==="owner", tk=c==="tanker"&&!attach, ex=c==="expense";
     $("rcOwn").hidden=!o; $("rcTk").hidden=!tk; $("rcAmtF").hidden=tk; $("rcStdF").hidden=!ex; $("rcTitleF").hidden=o||tk||ex;
     document.querySelector('label[for="rcDate"]').textContent=o?"Date received":"Date";
-    document.querySelector('#rcP'+'B').parentNode.querySelector('label').textContent=(tk||ex)?"Bill or screenshot (optional, up to 4)":"Photos or screenshots (up to 4)";
+    document.querySelector('#rcP'+'B').parentNode.querySelector('label').textContent=(tk||ex)?"Bill or screenshot (optional, up to 4)":"Photos or screenshots (up to 10)";
     if(o){ $("rcAmt").dataset.t=""; rcHint(); } else if(ex){ stdPick(); } else if(!tk){ $("rcAmt").value=pre.amount||""; } };
   $("rcAmt").oninput=()=>{ $("rcAmt").dataset.t="1"; };
   $("rcFlat").onchange=()=>{ $("rcAmt").dataset.t=""; rcHint(); };
@@ -1601,7 +1601,7 @@ async function expenseSheet(opts){
   let oc=0;
   const otherRow=()=>{ const k=oc++; return `<div class="xother" data-k="${k}"><div class="two"><div class="field"><label>What for</label><input class="oi" maxlength="80" autocomplete="off" placeholder="e.g. Motor repair"></div><div class="field"><label>Amount (₹)</label><input class="oa" type="number" inputmode="decimal"></div></div><button class="btn small ghost otk" type="button" aria-pressed="false">☐ Also save as a task</button><div class="onew" hidden><div class="field"><label>Task budget (₹, optional – blank = this amount)</label><input class="onb" type="number" inputmode="decimal"></div></div></div>`; };
   openModal({title:"Add expenses",sub:"Month: "+esc(st.label)+". Tick what was paid and check the amounts. Water tanker cost is added automatically from the tanker entries.",
-    body:`<div class="field"><label for="xDate">Date</label><input type="date" id="xDate" value="${todayISO()}"></div><div id="xStd">${stdRows}</div><div class="moregroup" style="margin:12px 0 4px">One-time / other expenses</div><div id="xOth"></div><button class="btn small ghost" id="xOAdd" type="button">+ Add another line</button>${pickerHTML("xP","Bill / screenshot (optional, saved with the first line)")}`,
+    body:`<div class="field"><label for="xDate">Date</label><input type="date" id="xDate" value="${todayISO()}"></div><div id="xStd">${stdRows}</div><div class="moregroup" style="margin:12px 0 4px">One-time / other expenses</div><div id="xOth"></div><button class="btn small ghost" id="xOAdd" type="button">+ Add another line</button>${pickerHTML("xP","Bills / screenshots (optional, up to 10 · all saved with the first line)")}`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save",onClick:async close=>{
       const date=$("xDate").value; if(!date) throw new Error("Choose the date");
       const items=[];
@@ -1621,7 +1621,7 @@ async function expenseSheet(opts){
       close(); toast(note);
       if(opts.chain) setTimeout(()=>projModal(fundData.statements[0]),300);
     }}]});
-  const getXP=pickerBind("xP",3);
+  const getXP=pickerBind("xP",10);
   const oth=$("xOth");
   const addO=()=>{ oth.insertAdjacentHTML("beforeend",otherRow()); };
   addO(); $("xOAdd").onclick=addO;
