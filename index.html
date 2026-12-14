@@ -520,7 +520,7 @@ async function apiPost(body){
 let adminErr="";
 async function loadAdmin(){ if(!isAdmin()) return; try{ adminData = await apiPost({action:"adminData",token}); adminErr=""; }catch(e){ adminErr=e.message||"error"; } syncUpdate(); }
 /* ---------- sync indicator ---------- */
-const APP_VERSION="v24.16";
+const APP_VERSION="v24.17";
 const sync={state:"busy",lastOk:0,issues:{}};
 function syncUpdate(){
   const b=$("syncPill"); if(!b) return;
@@ -1347,7 +1347,7 @@ async function proofModal(pre,after){
   openModal({title:"Add bill / screenshot",sub:"Saved privately in your Google Drive folder. Maintenance also records the owner's payment. Water tanker and Monthly expense are also written to your Sheet.",
     body:`<div class="field"><label for="rcCat">Type</label><select id="rcCat">${types.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></div>
     <div id="rcOwn"><div class="field"><label for="rcFlat">Flat</label><select id="rcFlat">${flats().map(f=>`<option value="${f.flat}">${f.flat} — ${esc(f.owner)}</option>`).join("")}</select></div><div class="hint" id="rcHint"></div>
-    <div class="two"><div class="field"><label for="rcMode">Mode</label><select id="rcMode"><option value="">Not specified</option><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select></div><div class="field"><label for="rcRef">Reference / UTR</label><input id="rcRef" maxlength="40"></div></div></div>
+    <div class="two"><div class="field"><label for="rcMode">Mode</label><select id="rcMode"><option value="">Not specified</option><option selected>UPI</option><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select></div><div class="field"><label for="rcRef">Reference / UTR</label><input id="rcRef" maxlength="40"></div></div></div>
     <div id="rcTk"><div class="two"><div class="field"><label for="rcTKind">Tanker type</label><select id="rcTKind"><option value="HMWSSB">GHMC / HMWSSB</option><option value="Commercial">Private / Commercial</option></select></div><div class="field"><label for="rcTNo">Token / vehicle no (optional)</label><input id="rcTNo" maxlength="12"></div></div>
     <div class="two"><div class="field"><label for="rcTCost">Cost ₹</label><input type="number" id="rcTCost" value="1000" inputmode="decimal"></div><div class="field"><label for="rcTBata">Driver bata ₹</label><input type="number" id="rcTBata" value="100" inputmode="decimal"></div></div></div>
     <div class="field" id="rcStdF"><label for="rcStd">What is it for</label><select id="rcStd">${std.map((x,i)=>`<option value="${i}">${esc(x.item)}${x.fixed?" · "+rs(x.last):""}${x.done?" (already in "+esc(((fundData.statements[0]||{}).label)||"this month")+")":""}</option>`).join("")}<option value="o">Other (type below)…</option></select><input id="rcStdO" maxlength="80" placeholder="e.g. Pest control" style="margin-top:8px"><div class="hint" id="rcStdH" style="margin-top:6px"></div></div>
@@ -1804,7 +1804,7 @@ function paymentModal(flat){
   openModal({title:"Record payment",sub:"The flat's due updates for everyone right after you save.",
     body:`<div class="field"><label for="pFlat">Flat</label><select id="pFlat">${fl.map(f=>`<option value="${f.flat}">${f.flat} — ${esc(f.owner)}</option>`).join("")}</select></div><div class="hint" id="pHint"></div>
     <div class="two"><div class="field"><label for="pDate">Date received</label><input type="date" id="pDate" value="${todayISO()}"></div><div class="field"><label for="pAmt">Amount (₹)</label><input type="number" id="pAmt" step="0.01" min="0" inputmode="decimal"></div></div>
-    <div class="two"><div class="field"><label for="pMode">Mode</label><select id="pMode"><option value="">Not specified</option><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select></div><div class="field"><label for="pRef">Reference / UTR</label><input id="pRef" maxlength="40"></div></div>
+    <div class="two"><div class="field"><label for="pMode">Mode</label><select id="pMode"><option value="">Not specified</option><option selected>UPI</option><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select></div><div class="field"><label for="pRef">Reference / UTR</label><input id="pRef" maxlength="40"></div></div>
     <div class="field"><label for="pNote">Note (optional)</label><input id="pNote" maxlength="80"></div>
     ${pickerHTML("pP","Payment screenshot (optional, if the owner sent it to you)")}`,
     actions:[{label:"Cancel",cls:"ghost",cancel:true},{label:"Save payment",onClick:async close=>{
